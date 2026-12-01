@@ -1,0 +1,50 @@
+<!-- pp-scene: True Pixel-Pal scale interior slide on HyperEdit Reels ivory drafting paper grid.
+     Giant 108px headline (with Source Serif 4 clay block), big 42px short body, giant 500px hero visual
+     (real app preview screenshot in HyperEdit clay selection frame + giant 8-bit mascot, OR giant mascot
+     with iconic 8-bit pixel-bordered speech bubble), and huge pale-clay tip-box footer.
+     fields: num, label, title (*phrase* gets clay serif block), body?, preview? (real screenshot),
+     preview_label?, mascot, bubble?, tip -->
+<section class="slide l-pp paper">
+  <header class="pp-top" data-anim="fade" data-at="0.05">
+    <span class="pp-chip"><b class="pp-num">{{num}}</b><span class="pp-lbl">{{label}}</span></span>
+  </header>
+  <h2 class="pp-title" data-fit="3" data-fit-min="78" data-anim="rise" data-at="0.14">{{title}}</h2>
+  <p class="pp-body" data-if="body" data-anim="rise" data-at="0.28">{{body}}</p>
+
+  <div class="pp-hero pp-hero-preview" data-if="preview">
+    <div class="preview-frame" data-allow-overflow data-anim="rise" data-at="0.38">
+      <i class="h h-tl" data-decor></i><i class="h h-tr" data-decor></i><i class="h h-bl" data-decor></i><i class="h h-br" data-decor></i>
+      <div class="preview-pill" data-if="preview_label">{{preview_label}}</div>
+      <img src="{{img:preview}}" alt="">
+      <div class="claude-cursor" data-decor aria-hidden="true">
+        <svg width="38" height="44" viewBox="0 0 58 66"><path d="M7 5 L7 49 L19.5 38.5 L27.5 57 L36 53.4 L28 35.2 L44 35.2 Z" fill="#D97757" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>
+        <span>Claude</span>
+      </div>
+    </div>
+    <div class="hero-side">
+      <div class="px-bubble" data-if="bubble" data-allow-overflow data-anim="pop" data-at="0.55">{{bubble}}</div>
+      <figure class="hero-pal-side" data-anim="pop" data-at="0.46"><img src="{{img:mascot}}" alt=""></figure>
+    </div>
+  </div>
+
+  <div class="pp-hero pp-hero-solo" data-if-not="preview">
+    <div class="px-bubble px-bubble-wide" data-if="bubble" data-allow-overflow data-anim="pop" data-at="0.45">{{bubble}}</div>
+    <figure class="hero-pal-giant" data-anim="pop" data-at="0.38"><img src="{{img:mascot}}" alt=""></figure>
+  </div>
+
+  <footer class="pp-tip" data-if="tip" data-anim="fade" data-at="0.78">
+    <span class="pp-tip-icon" data-decor>&#10035;</span>
+    <span class="pp-tip-txt">{{tip}}</span>
+  </footer>
+  <div class="ig-bar" data-decor>
+    <span class="ig-left">
+      <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg>
+      <span data-if="handle">{{handle}}</span><span data-if-not="handle">@samin_yasar12</span>
+    </span>
+    <span class="ig-right">
+      <em>save for later</em>
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1v16.5l-7-4.4-7 4.4V4.5a1 1 0 0 1 1-1z"/></svg>
+    </span>
+  </div>
+  <div class="edge-nav" data-decor aria-hidden="true"><span>&#8250;</span></div>
+</section>

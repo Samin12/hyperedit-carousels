@@ -1,0 +1,43 @@
+<!-- pp-agent-cta: Full Pixel-Pal scale mandatory final slide ("Send this to your agent + Comment X").
+     Matches 08.png scale: huge headline, big short copy, giant mascot holding two crisp signs
+     (SEND TO AGENT + COMMENT KEYWORD) with HyperEdit Claude cursor, and big tip-box footer.
+     fields: num, label, title (*phrase* gets clay serif block), body, mascot (pal holding 2 blank signs),
+     sign_left, sign_right, keyword, tip -->
+<section class="slide l-pp l-pp-cta paper">
+  <header class="pp-top" data-anim="fade" data-at="0.05">
+    <span class="pp-chip"><b class="pp-num">{{num}}</b><span class="pp-lbl">{{label}}</span></span>
+  </header>
+  <h2 class="pp-title" data-fit="2" data-fit-min="80" data-anim="rise" data-at="0.14">{{title}}</h2>
+  <p class="pp-body" data-if="body" data-anim="rise" data-at="0.28">{{body}}</p>
+
+  <div class="cta-signs-stage" data-anim="pop" data-at="0.4">
+    <img class="cta-signs-img" src="{{img:mascot}}" alt="">
+    <div class="sign-overlay sign-left">
+      <span class="sign-eyebrow">OPTION 1</span>
+      <span class="sign-main">{{sign_left}}</span>
+    </div>
+    <div class="sign-overlay sign-right">
+      <span class="sign-eyebrow">COMMENT</span>
+      <span class="sign-kw" data-fit="1" data-fit-min="22">{{keyword}}</span>
+    </div>
+    <div class="claude-cursor cta-sign-cursor" data-decor aria-hidden="true">
+      <svg width="42" height="48" viewBox="0 0 58 66"><path d="M7 5 L7 49 L19.5 38.5 L27.5 57 L36 53.4 L28 35.2 L44 35.2 Z" fill="#D97757" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>
+      <span>Claude</span>
+    </div>
+  </div>
+
+  <footer class="pp-tip" data-if="tip" data-anim="fade" data-at="0.78">
+    <span class="pp-tip-icon" data-decor>&#10035;</span>
+    <span class="pp-tip-txt">{{tip}}</span>
+  </footer>
+  <div class="ig-bar" data-decor>
+    <span class="ig-left">
+      <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg>
+      <span data-if="handle">{{handle}}</span><span data-if-not="handle">@samin_yasar12</span>
+    </span>
+    <span class="ig-right">
+      <em>save for later</em>
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1v16.5l-7-4.4-7 4.4V4.5a1 1 0 0 1 1-1z"/></svg>
+    </span>
+  </div>
+</section>

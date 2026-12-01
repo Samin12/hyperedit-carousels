@@ -1,0 +1,41 @@
+/* Samin Yasar Pixel-Pal × HyperEdit Reels tokens (Samin12/content-team).
+   Matches hyperedit-reels ("claude" look on ivory drafting paper) + Samin12/pixel-pal-carousel.
+   Head = Source Serif 4 Bold (700), Body = Schibsted Grotesk (500–900). */
+
+@font-face {
+  font-family: "Head";
+  src: url("fonts/SourceSerif4.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Body";
+  src: url("fonts/SchibstedGrotesk.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+}
+
+:root {
+  --bg: #efede5;              /* ivory drafting paper (hyperedit-reels) */
+  --bg-hi: #faf9f5;           /* warm paper highlight */
+  --dark-bg: #141413;         /* near-black cover bg */
+  --cream: #f5f2ed;           /* warm cream text on dark cover */
+  --ink: #141413;             /* near-black ink */
+  --slate: #3d3d3a;           /* dark body text */
+  --muted: #66655f;           /* warm grey secondary text */
+  --card: #ffffff;            /* crisp white floating card */
+  --chip-bg: #f9ece6;         /* pale clay pill & tip-box fill */
+  --line: rgba(20, 20, 19, 0.11);
+  --grid-sm: rgba(20, 20, 19, 0.045);
+  --grid-lg: rgba(20, 20, 19, 0.09);
+  --accent: #d97757;          /* Claude clay: highlight blocks, mascot, cursor, handles */
+  --accent-deep: #bf5d3c;     /* deep clay for readable text on light paper */
+  --accent-ink: #ffffff;      /* white text on clay blocks */
+
+  --font-head: "Head", Georgia, serif;
+  --font-body: "Body", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Body", monospace;
+
+  --pad: 72px;
+  --radius: 18px;
+}

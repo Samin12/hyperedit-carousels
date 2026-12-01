@@ -1,0 +1,12 @@
+{
+  "name": "hyperedit-carousels",
+  "owner": { "name": "Samin Yasar" },
+  "description": "Samin's locked Pixel-Pal x HyperEdit Reels carousel system.",
+  "plugins": [
+    {
+      "name": "hyperedit-carousels",
+      "source": "./",
+      "description": "Pixel-Pal scale x HyperEdit Reels drafting paper carousels with 8-bit Claude mascots, real previews/tweet proof, and Draftfeed publishing."
+    }
+  ]
+}

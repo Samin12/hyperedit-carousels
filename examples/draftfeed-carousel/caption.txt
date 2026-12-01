@@ -1,0 +1,7 @@
+Your bookmarks can become X drafts in your voice
+
+I built Draftfeed on my Mac. It pulls bookmarks, GitHub repos and builds every 4 hours
+
+I swipe drafts, nothing auto-posts. Edits retrain my voice at 3:40 AM
+
+Comment DRAFTFEED for the setup guide

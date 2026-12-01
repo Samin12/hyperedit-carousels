@@ -1,0 +1,45 @@
+<!-- pp-tweets: Real X tweet proof cards + giant Pixel-Pal mascot on HyperEdit drafting paper grid.
+     fields: num, label, title (*phrase* gets clay serif block), body?, tweets (list of {avatar, name, handle, text, stats}),
+     mascot, tip -->
+<section class="slide l-pp l-pp-tweets paper">
+  <header class="pp-top" data-anim="fade" data-at="0.05">
+    <span class="pp-chip"><b class="pp-num">{{num}}</b><span class="pp-lbl">{{label}}</span></span>
+  </header>
+  <h2 class="pp-title" data-fit="2" data-fit-min="76" data-anim="rise" data-at="0.14">{{title}}</h2>
+  <p class="pp-body" data-if="body" data-anim="rise" data-at="0.26">{{body}}</p>
+
+  <div class="tweets-stage" data-allow-overflow>
+    <div class="tweets-stack" data-allow-overflow>{{list:tweets}}
+      <article class="tw-card" data-each data-allow-overflow data-anim="rise" data-at="0.36" data-stagger="0.14">
+        <i class="h h-tl" data-decor></i><i class="h h-tr" data-decor></i><i class="h h-bl" data-decor></i><i class="h h-br" data-decor></i>
+        <div class="tw-head">
+          <img class="tw-av" src="{{img:.avatar}}" alt="">
+          <div class="tw-meta">
+            <span class="tw-name">{{.name}} <i class="tw-check" data-decor>&#10003;</i></span>
+            <span class="tw-handle">{{.handle}}</span>
+          </div>
+          <span class="tw-x" data-decor>&#120143;</span>
+        </div>
+        <p class="tw-text">{{.text}}</p>
+        <div class="tw-stats">{{.stats}}</div>
+      </article>
+    </div>
+    <figure class="tweets-pal" data-if="mascot" data-anim="pop" data-at="0.6"><img src="{{img:mascot}}" alt=""></figure>
+  </div>
+
+  <footer class="pp-tip" data-if="tip" data-anim="fade" data-at="0.8">
+    <span class="pp-tip-icon" data-decor>&#10035;</span>
+    <span class="pp-tip-txt">{{tip}}</span>
+  </footer>
+  <div class="ig-bar" data-decor>
+    <span class="ig-left">
+      <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg>
+      <span data-if="handle">{{handle}}</span><span data-if-not="handle">@samin_yasar12</span>
+    </span>
+    <span class="ig-right">
+      <em>save for later</em>
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1v16.5l-7-4.4-7 4.4V4.5a1 1 0 0 1 1-1z"/></svg>
+    </span>
+  </div>
+  <div class="edge-nav" data-decor aria-hidden="true"><span>&#8250;</span></div>
+</section>

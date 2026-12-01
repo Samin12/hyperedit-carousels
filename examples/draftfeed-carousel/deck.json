@@ -1,0 +1,109 @@
+{
+  "size": [1080, 1350],
+  "seconds": 7,
+  "output": "stills",
+  "slides": [
+    {
+      "layout": "cover",
+      "fields": {
+        "bg": "assets/cover-night-room.jpg",
+        "line1": "Steal my",
+        "accent_line": "private X feed",
+        "line3": "for AI drafts.",
+        "sub": "no auto-posting, learns your voice"
+      }
+    },
+    {
+      "layout": "pp-scene",
+      "fields": {
+        "num": "01",
+        "label": "The problem",
+        "title": "Blank AI chats make *slop.*",
+        "body": "Everyone types the same prompt into an empty box. So every account sounds identical.",
+        "mascot": "assets/pal-builder.png",
+        "bubble": "Start from your *bookmarks* and real builds instead!",
+        "tip": "I built **Draftfeed** locally on my Mac with Bun + SQLite."
+      }
+    },
+    {
+      "layout": "pp-scene",
+      "fields": {
+        "num": "02",
+        "label": "Real bookmarks",
+        "title": "Draft from *1,810* bookmarks.",
+        "body": "Every 4 hours it pulls my X bookmarks and GitHub repos. One tap drafts a quote or take.",
+        "preview": "assets/preview-bookmarks.png",
+        "preview_label": "Live app preview",
+        "mascot": "assets/pal-swipe.png",
+        "bubble": "One tap turns any bookmark into a draft in *my voice.*",
+        "tip": "Real proof beats made-up ideas **every time.**"
+      }
+    },
+    {
+      "layout": "pp-scene",
+      "fields": {
+        "num": "03",
+        "label": "Zero auto-posting",
+        "title": "Swipe right. *Never* spray.",
+        "body": "Nothing posts on autopilot. I scroll my own drafts like X and confirm every single post.",
+        "preview": "assets/preview-publish-crop.png",
+        "preview_label": "Manual publish gate",
+        "mascot": "assets/pal-point.png",
+        "bubble": "Swipe right for Ready. *You* hit Post.",
+        "tip": "Keep publishing **off** by default so AI never embarrasses you."
+      }
+    },
+    {
+      "layout": "pp-tweets",
+      "fields": {
+        "num": "04",
+        "label": "Why builders are switching",
+        "title": "Local agents *win.*",
+        "body": "People are running real workflows on their own Mac and approving from their phone.",
+        "tweets": [
+          {
+            "avatar": "assets/avatar-eliadele-agents.jpg",
+            "name": "Elia De Leo",
+            "handle": "@eliadele",
+            "text": "Walked out for coffee while three coding agents built features on separate branches back on my Mac. Got a ping on my phone, approved one diff, walked back to passing tests.",
+            "stats": "1.1K likes · 56K views"
+          },
+          {
+            "avatar": "assets/avatar-claudedevs.jpg",
+            "name": "ClaudeDevs",
+            "handle": "@ClaudeDevs",
+            "text": "Self-hosted Claude Managed Agents is now in private beta. You can host the agent harness, sandboxes, and session history in your own cloud or on-premises.",
+            "stats": "15K likes · 1.4M views"
+          }
+        ],
+        "mascot": "assets/pal-guide.png",
+        "tip": "My Mac holds **2,213 drafts** and **1,810 bookmarks** locally."
+      }
+    },
+    {
+      "layout": "pp-scene",
+      "fields": {
+        "num": "05",
+        "label": "3:40 AM loop",
+        "title": "Every edit trains your *voice.*",
+        "body": "Fix one line and Draftfeed logs the before and after. At 3:40 AM it blind-tests rule tweaks.",
+        "mascot": "assets/pal-night.png",
+        "bubble": "64 verdicts logged. It only ships rules that *beat* my voice score.",
+        "tip": "Your **raw edits** teach the AI way faster than prompting."
+      }
+    },
+    {
+      "layout": "pp-agent-cta",
+      "fields": {
+        "num": "06",
+        "label": "Steal this",
+        "title": "Send this to your *agent.*",
+        "body": "Drop this post into Claude Code to build it, or comment **DRAFTFEED** for the setup guide.",
+        "mascot": "assets/pal-signs.png",
+        "sign_left": "SEND TO AGENT",
+        "keyword": "DRAFTFEED",
+        "tip": "Follow **@SaminXD** · Full builds inside **Claude Club**"
+      }
+    }
+  ]
+}

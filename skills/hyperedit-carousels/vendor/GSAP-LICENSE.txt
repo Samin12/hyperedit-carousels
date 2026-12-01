@@ -1,0 +1,9 @@
+gsap.min.js in this folder is GSAP 3.13.0 by GreenSock (https://gsap.com),
+copied unmodified from the official distribution.
+
+Copyright 2025, GreenSock. All rights reserved.
+GSAP is free to use, including commercially, under the GSAP Standard License:
+https://gsap.com/standard-license
+
+The licence header inside gsap.min.js must stay in place. The Editor copies this
+file into each post's build/vendor/ folder so HyperFrames can render offline.

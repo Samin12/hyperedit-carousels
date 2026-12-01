@@ -1,0 +1,8 @@
+{
+  "name": "hyperedit-carousels",
+  "version": "1.0.0",
+  "description": "Samin's locked Pixel-Pal x HyperEdit Reels carousel style: cozy dark 8-bit cover, true Pixel-Pal giant scale on HyperEdit ivory drafting paper grid (Source Serif 4 Bold clay blocks + Schibsted Grotesk), real app previews & verified X tweet proof cards with Claude cursor handles, 8-bit Claude Pixel-Pal mascots, mandatory dual-sign agent/keyword CTA, @samin_yasar12 save-for-later strip, HyperFrames PNG/MP4 rendering, and Draftfeed upload.",
+  "author": { "name": "Samin Yasar" },
+  "repository": "https://github.com/Samin12/hyperedit-carousels",
+  "skills": "./skills/"
+}
