@@ -602,6 +602,42 @@
   top: 204px;
   bottom: auto;
 }
+.pp-cta-banner {
+  margin-top: auto;
+  background: var(--ink);
+  border: 3px solid var(--accent);
+  border-radius: 24px;
+  padding: 24px 30px;
+  min-height: 114px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(20, 20, 19, 0.18);
+  flex: none;
+}
+.pp-cta-banner-txt {
+  font-family: var(--font-body);
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  color: #f5f2ed;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.pp-cta-banner .pp-cta-banner-kw {
+  font-family: var(--font-head);
+  font-weight: 700;
+  background: var(--accent);
+  color: #ffffff;
+  padding: 4px 18px 8px;
+  border-radius: 12px;
+  letter-spacing: 0.01em;
+}
 
 /* ---------- 6. INSTAGRAM HANDLE + SAVE FOR LATER BOTTOM STRIP ---------- */
 .ig-bar {

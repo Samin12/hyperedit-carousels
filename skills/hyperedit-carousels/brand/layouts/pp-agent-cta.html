@@ -1,8 +1,9 @@
 <!-- pp-agent-cta: Full Pixel-Pal scale mandatory final slide ("Send this to your agent + Comment X").
      Matches 08.png scale: huge headline, big short copy, giant mascot holding two crisp signs
-     (SEND TO AGENT + COMMENT KEYWORD) with HyperEdit Claude cursor, and big tip-box footer.
+     (SEND TO AGENT + COMMENT KEYWORD) with HyperEdit Claude cursor, and a BIG bottom banner
+     always repeating "COMMENT <KEYWORD> FOR THE GUIDE" (never a handle/promo line).
      fields: num, label, title (*phrase* gets clay serif block), body, mascot (pal holding 2 blank signs),
-     sign_left, sign_right, keyword, tip -->
+     sign_left, keyword -->
 <section class="slide l-pp l-pp-cta paper">
   <header class="pp-top" data-anim="fade" data-at="0.05">
     <span class="pp-chip"><b class="pp-num">{{num}}</b><span class="pp-lbl">{{label}}</span></span>
@@ -26,9 +27,8 @@
     </div>
   </div>
 
-  <footer class="pp-tip" data-if="tip" data-anim="fade" data-at="0.78">
-    <span class="pp-tip-icon" data-decor>&#10035;</span>
-    <span class="pp-tip-txt">{{tip}}</span>
+  <footer class="pp-cta-banner" data-anim="fade" data-at="0.78">
+    <span class="pp-cta-banner-txt" data-fit="1" data-fit-min="30">COMMENT <b class="pp-cta-banner-kw">{{keyword}}</b> FOR THE GUIDE</span>
   </footer>
   <div class="ig-bar" data-decor>
     <span class="ig-left">

@@ -115,13 +115,13 @@ Omit `preview` and `preview_label` for the giant solo mascot + wide pixel speech
   "layout": "pp-agent-cta",
   "fields": {
     "num": "06",
-    "label": "Steal this",
+    "label": "Try the loop",
     "title": "Send this to your *agent.*",
     "body": "Drop this post into Claude Code to build it, or comment **DRAFTFEED** for the setup guide.",
     "mascot": "mascots/pal-signs.png",
     "sign_left": "SEND TO AGENT",
-    "keyword": "DRAFTFEED",
-    "tip": "Follow **@SaminXD** · Full builds inside **Claude Club**"
+    "keyword": "DRAFTFEED"
   }
 }
 ```
+The bottom banner is rendered automatically in BIG type from `keyword` as **`COMMENT <KEYWORD> FOR THE GUIDE`** (never put `@SaminXD` or a follow promo in the bottom box).

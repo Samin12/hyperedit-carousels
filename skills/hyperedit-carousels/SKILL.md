@@ -29,7 +29,7 @@ Samin's locked carousel design system — seamless with `hyperedit-reels` on his
    - 1-2 real app/UI/code screenshots framed in HyperEdit clay selection handles + `Claude` cursor (`pp-scene` with `preview`), and/or GIFs where supported.
    - 1 real verified X tweet proof slide (`pp-tweets`) with real avatars, handles, verbatim quotes, and real like/view counts (pull from Draftfeed's DB `~/SaminOS/Projects/draftfeed/server/data.db` or live X).
 4. **Cute 8-bit Claude Pixel-Pal mascot on every slide.** Reference built-in transparent sprites directly via `mascots/pal-*.png` (no copying needed — `build_deck.py` resolves `mascots/` from this skill's `brand/` folder automatically).
-5. **Mandatory final slide (`pp-agent-cta`).** The last slide ALWAYS uses `pp-agent-cta` with `mascots/pal-signs.png`: giant mascot holding two crisp signs — **`SEND TO AGENT`** + **`COMMENT <KEYWORD>`** to get the setup guide.
+5. **Mandatory final slide (`pp-agent-cta`).** The last slide ALWAYS uses `pp-agent-cta` with `mascots/pal-signs.png`: giant mascot holding two crisp signs (**`SEND TO AGENT`** + **`COMMENT <KEYWORD>`**), plus a **BIG bottom banner** that ALWAYS repeats **`COMMENT <KEYWORD> FOR THE GUIDE`** (never put `@SaminXD` or a follow promo in the bottom box).
 6. **Bottom IG strip on every slide.** Built into every layout automatically: `[IG icon] @samin_yasar12` on the left, `*save for later* [bookmark icon]` on the right (override via optional `handle` field).
 7. **Caption through `samin-voice`.** Always draft the carousel caption via `samin-voice write x-post --facts ...` and pass `samin-voice check x-post` (0 errors, hook on line 1, blank line between lines, ends with `Comment <KEYWORD>`). Never post automatically.
 
