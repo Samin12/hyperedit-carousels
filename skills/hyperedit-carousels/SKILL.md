@@ -17,21 +17,25 @@ description: >
 
 Samin's locked carousel design system — seamless with `hyperedit-reels` on his Instagram/X grid while keeping `pixel-pal-carousel`'s giant, cute, scroll-stopping scale.
 
-> Read `references/design-system.md` for every hex value, typography scale, built-in mascot pose, and layout field contract.
+> Read `references/design-system.md` for every hex value, typography scale, built-in mascot pose, and layout field contract, and `references/copywriting-hooks.md` for proven top-of-funnel hook formats, funnel pacing, and `inkling-tweet` / `voice_gate_v5` anti-AI-slop rules.
 
 ## Locked Rules (Never Break)
 
-1. **Real material only.** Start from something Samin actually built, shipped, tested, or found (a repo, app, video, notes, or real numbers). Zero invented metrics, zero generic topic filler.
-2. **True Pixel-Pal scale on HyperEdit drafting paper.**
+1. **Real material only.** Start from something Samin actually built, shipped, tested, or found (a repo, app, video, `last30days` research, notes, or real numbers). Zero invented metrics, zero generic topic filler.
+2. **Top-of-funnel pain hook first → calm technical walkthrough.**
+   - **Slide 1 (`cover`)** MUST use a proven high-swipe hook format that pinpoints a universal pain (burning tokens, hitting limits, wasted hours) with **ZERO developer jargon** (no `grep`, `PostToolUse`, `worktree`, etc. on the cover).
+   - **Slide 2** adds plain-English context so anyone immediately understands *why* the pain happens before easing into the concrete settings/commands on Slides 4–6.
+   - Draft copy through `inkling-tweet` / `samin-voice --engine tinker` and pass `voice_gate_v5` (`1.0`, `0` violations) on every slide + caption.
+3. **True Pixel-Pal scale on HyperEdit drafting paper.**
    - **Slide 1 (`cover`):** Full-bleed cozy dark pixel night room (`mascots/cover-night-room.jpg`), massive 3-line `Source Serif 4 Bold` headline (`118px / 146px clay / 118px`), hand-drawn cream double underline, handwritten-feel sub-line + curved arrow pointing to the giant mascot.
    - **Interior slides (`pp-scene`, `pp-tweets`):** Exact `hyperedit-reels` ivory drafting-paper grid (`#EFEDE5`, 36px/180px grid + warm compass arc), `108px` `Schibsted Grotesk` heavy headline (3-6 words) with ONE key word popped in a `Source Serif 4 Bold` clay `#D97757` block, `41px` short body (1-2 lines max, ~10-18 words), giant lower hero stage (`420-520px` tall), big `106px` pale-clay tip-box footer.
-3. **Always show real proof & previews.** Include at least:
+4. **Always show real proof & previews.** Include at least:
    - 1-2 real app/UI/code screenshots framed in HyperEdit clay selection handles + `Claude` cursor (`pp-scene` with `preview`), and/or GIFs where supported.
    - 1 real verified X tweet proof slide (`pp-tweets`) with real avatars, handles, verbatim quotes, and real like/view counts (pull from Draftfeed's DB `~/SaminOS/Projects/draftfeed/server/data.db` or live X).
-4. **Cute 8-bit Claude Pixel-Pal mascot on every slide.** Reference built-in transparent sprites directly via `mascots/pal-*.png` (no copying needed — `build_deck.py` resolves `mascots/` from this skill's `brand/` folder automatically).
-5. **Mandatory final slide (`pp-agent-cta`).** The last slide ALWAYS uses `pp-agent-cta` with `mascots/pal-signs.png`: giant mascot holding two crisp signs (**`SEND TO AGENT`** + **`COMMENT <KEYWORD>`**), plus a **BIG bottom banner** that ALWAYS repeats **`COMMENT <KEYWORD> FOR THE GUIDE`** (never put `@SaminXD` or a follow promo in the bottom box).
-6. **Bottom IG strip on every slide.** Built into every layout automatically: `[IG icon] @samin_yasar12` on the left, `*save for later* [bookmark icon]` on the right (override via optional `handle` field).
-7. **Caption through `samin-voice`.** Always draft the carousel caption via `samin-voice write x-post --facts ...` and pass `samin-voice check x-post` (0 errors, hook on line 1, blank line between lines, ends with `Comment <KEYWORD>`). Never post automatically.
+5. **Cute 8-bit Claude Pixel-Pal mascot on every slide.** Reference built-in transparent sprites directly via `mascots/pal-*.png` (no copying needed — `build_deck.py` resolves `mascots/` from this skill's `brand/` folder automatically).
+6. **Mandatory final slide (`pp-agent-cta`).** The last slide ALWAYS uses `pp-agent-cta` with `mascots/pal-signs.png`: giant mascot holding two crisp signs (**`SEND TO AGENT`** + **`COMMENT <KEYWORD>`**), plus a **BIG bottom banner** that ALWAYS repeats **`COMMENT <KEYWORD> FOR THE GUIDE`** (never put `@SaminXD` or a follow promo in the bottom box).
+7. **Bottom IG strip on every slide.** Built into every layout automatically: `[IG icon] @samin_yasar12` on the left, `*save for later* [bookmark icon]` on the right (override via optional `handle` field).
+8. **Caption through `samin-voice --engine tinker`.** Always open line 1 on a top-of-funnel pain (zero jargon), draft via `samin-voice write x-post --engine tinker --facts ...`, pass both `samin-voice check x-post` and `inkling-tweet check --format x-post` (0 errors, blank line between lines, ends with `Comment <KEYWORD>`). Never post automatically.
 
 ## Workflow (Start to Finish)
 
