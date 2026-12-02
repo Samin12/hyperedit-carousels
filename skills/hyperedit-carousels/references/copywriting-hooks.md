@@ -18,6 +18,12 @@ Open with a **pain they already feel** (hitting usage limits, burning tokens, AI
 
 Sub-line (`sub`) promises the calm payoff in 4–6 plain words (e.g. `3 simple fixes that save tokens`).
 
+### Cover Photo Rule: Always Visualize the Exact Pain & Feeling
+Never default to a generic happy mascot image on Slide 1. Generate a **custom 4:5 pixel-art cover via Nano Banana (`image-generator`)** styled after `mascots/cover-night-room.jpg` (same chunky 8-bit clay `#D97757` mascot, solid `#0A0A0A` dark top 45% for headline legibility, zero baked-in text) where the mascot and scene **visually embody the exact emotion of the hook**:
+- *Usage limit running out* → stressed mascot with hands on head staring at a red empty-battery glow on the laptop + pixel hourglass.
+- *Prompting blind / wasted hours* → tired mascot buried in rejected drafts / red X screens late at night.
+- *Breakthrough / calm workflow win* → relieved mascot leaning back while glowing checkmarks run on screen.
+
 ## 2. Funnel Progression Across Slides (Top-of-Funnel → Calm Technical Setup)
 
 1. **Slide 1 (`cover`):** Top-of-funnel pain + proven hook format. Zero jargon.

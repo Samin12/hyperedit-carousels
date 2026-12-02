@@ -47,6 +47,10 @@ Reference directly in `deck.json` as `"mascots/<file>"` — no need to copy into
 | `mascots/pal-chill.png` | Headphones + pixel laptop + steaming coffee (chill / setup) |
 | `mascots/pal-agent.png` | Holding glowing sealed envelope + sparkles (guide / DM / handoff) |
 | `mascots/pal-signs.png` | Holding two blank wooden signs — used by `pp-agent-cta` for `SEND TO AGENT` + `COMMENT <KEYWORD>` |
+| `mascots/duo-builder.png` | **8-bit Samin + Claude duo:** puzzled Samin scratching head + builder Claude with hard hat, wrench & gear (problem / hidden leak) |
+| `mascots/duo-idea.png` | **8-bit Samin + Claude duo:** confident thumbs-up Samin + lightbulb + red-cape Claude (Fix 1 / breakthrough) |
+| `mascots/duo-point.png` | **8-bit Samin + Claude duo:** smiling Samin pointing toward preview + waving Claude (showing off a file/preview) |
+| `mascots/duo-win.png` | **8-bit Samin + Claude duo:** Samin holding green-checkmark phone + cheering Claude with pixel heart (final fix / win) |
 
 ## 4. Layout Field Contracts (`deck.json`)
 
