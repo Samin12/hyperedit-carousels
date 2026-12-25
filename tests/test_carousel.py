@@ -253,6 +253,24 @@ class Build(Base):
         quiet(build_deck.build, self.post, brand)
         self.assertIn(".l-news", (self.post / "build/index.html").read_text())
 
+    def test_help_names_every_field_of_the_news_layouts(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            carousel.main(["--help"])
+        notes = {f.stem: re.match(r"<!--\s*(.*?)\s*-->(.*)", f.read_text(), re.S).groups() for f in (ROOT / "brand/layouts").glob("news-*.html")}
+        self.assertEqual(len(notes), 5)
+        for name, (note, page) in notes.items():
+            self.assertIn(note, out.getvalue())
+            told = set(re.findall(r"\w+", note + (notes["news-scene"][0] if "as news-scene" in note else "")))
+            used = re.findall(r"\{\{(?:img:|list:)?\.?(\w+)\}\}", page) + re.findall(r'data-if(?:-not)?="\.?(\w+)"', page)
+            self.assertEqual(set(used) - told, set(), f"{name}: fields its comment does not name")
+
+    def test_the_check_says_what_a_wide_proof_leaves_out(self):
+        self.deck([{"layout": "news-proof", "fields": {"label": "L", "head": "H", "body": "B", "wide": True, "preview": "assets/a.png", "preview2": "assets/a.png", "bubble": "Hey."}}])
+        out = quiet(build_deck.build, self.post, ROOT / "brand")[1]
+        for field in ("preview2", "bubble"):
+            self.assertIn(f"field '{field}' is given but the layout does not use it", out)
+
     def test_false_means_absent(self):
         f = build_deck.Fields({"framed": False, "zero": 0, "yes": True}, "x")
         self.assertEqual([f.has(k) for k in ("framed", "zero", "yes")], [False, True, True])

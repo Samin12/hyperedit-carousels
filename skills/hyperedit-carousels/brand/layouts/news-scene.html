@@ -1,8 +1,10 @@
 <!-- news-scene: one idea, one picture. The picture sits cut out on the paper (art on white), or in a frame.
-     fields: label, head, tail? (*word* gets the clay block), body, detail? (second line; leave out and body wraps
-     itself to two lines), mascot (the scene picture), framed? true for a full-bleed scene,
-     focus? "50% 12%" (what to keep when a framed scene is cropped: across, down), bubble?,
-     bubble_at? left|center|right (above who is speaking), tip?, num? (filled in from the slide order) -->
+     fields: label (up to 50 characters), num? (filled in from the slide order), handle?,
+     head, tail? (one line each: big up to 16 characters, then they shrink: 26 at most; *word* gets the clay block),
+     body, detail? (one line each, up to 47; leave detail out and body wraps itself to two lines, 90 in all),
+     mascot (the scene picture, 16:9), framed? true for a full-bleed scene,
+     focus? "50% 12%" (what to keep when a framed scene is cropped: across, down),
+     bubble? (up to 80), bubble_at? left|center|right (above who is speaking), tip? (up to 95) -->
 <section class="slide l-news paper" data-defaults='{"bubble_at":"left","focus":"50% 50%"}'>
   <header class="n-top" data-anim="fade" data-at="0.05"><span class="n-chip"><b>{{num}}</b><span>{{label}}</span></span></header>
   <h2 class="n-title" data-anim="rise" data-at="0.14"><span data-fit="1" data-fit-min="70">{{head}}</span><span data-if="tail" data-fit="1" data-fit-min="70">{{tail}}</span></h2>

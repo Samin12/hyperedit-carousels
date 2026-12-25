@@ -1,7 +1,10 @@
 <!-- news-cover: the dark story cover. The art fills the slide; its top half is empty and nearly black.
-     fields: bg, line1, accent_line, line3, label? (small line above the headline), logo? (picture beside it),
-     sub?, sub2? (the handwritten cue, one or two short lines), cue_at? left|center|right (center clears a face
-     on the left), arrow? right|left|none -->
+     fields: bg (4:5, every face in the lower half),
+     line1, accent_line, line3 (big up to 15, 12 and 15 characters, then they shrink: 24, 21 and 24 at most),
+     label? (small line above the headline, up to 50), logo? (a square picture beside it), handle?,
+     sub?, sub2? (the handwritten cue; at the left each is one line of up to 38 characters),
+     cue_at? left|center|right (center and right stay clear of a head on the left and wrap by themselves
+     every 16 characters: 45 in all; a head on the right needs left), arrow? right|left|none -->
 <section class="slide l-news-cover" data-defaults='{"cue_at":"left","arrow":"right"}'>
   <img class="nc-art" src="{{img:bg}}" alt="" data-anim="fade" data-at="0" data-dur="0.7">
   <div class="nc-shade" data-decor aria-hidden="true"></div>

@@ -30,7 +30,7 @@ Edit plan.md and run `draft` again to redo just what changed. Nothing is overwri
 moves to work/. Pictures land in assets/scene-01.png, drafts in work/voice/01.md.
 
 deck.json: {"caption": "...", "slides": [{"layout": "news-scene", "fields": {...}}]}. The news-* layouts need
-no CSS; each one lists its fields at the top of brand/layouts/<name>.html.
+no CSS. Their fields and what fits are listed below; a ? means it can be left out.
 
 Python 3.9+, standard library only.
 """
@@ -480,8 +480,14 @@ def ship(a) -> int:
     return 0
 
 
+def layout_fields() -> str:
+    """The comment at the top of each news layout: its fields and what fits."""
+    order = ("cover", "scene", "proof", "post", "cta")
+    return "\n\n".join(re.match(r"<!--\s*(.*?)\s*-->", (BRAND / f"layouts/news-{n}.html").read_text(encoding="utf-8"), re.S)[1] for n in order)
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=f"{__doc__}\n{layout_fields()}", formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="draft | xpost | shot | render | ship")
     p = sub.add_parser("draft", help="write the drafts and paint the scenes in plan.md")
     p.add_argument("post_dir")
