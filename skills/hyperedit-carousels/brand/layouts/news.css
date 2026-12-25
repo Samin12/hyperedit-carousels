@@ -22,6 +22,7 @@
 .l-news-cover .nc-cue svg { flex: none; margin-top: 30px; filter: drop-shadow(0 2px 5px #07080c); }
 .l-news-cover .nc-center, .l-news-cover .nc-right { padding-left: 46%; } /* clear of a face and his hair on the left */
 .l-news-cover .nc-center p > span, .l-news-cover .nc-right p > span { white-space: normal; text-wrap: balance; }
+.l-news-cover .nc-cue:not(.nc-left):not(.nc-arrow-left) p > span:only-child { text-align: right; } /* a cue that wrapped stays next to its arrow */
 .l-news-cover .nc-right { justify-content: flex-end; }
 .l-news-cover .nc-arrow-left { flex-direction: row-reverse; }
 .l-news-cover .nc-arrow-left svg { transform: scaleX(-1); }
