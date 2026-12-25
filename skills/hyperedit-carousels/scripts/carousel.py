@@ -251,7 +251,6 @@ def scene_style(post: Path) -> dict:
 def draft(a) -> int:
     post = Path(a.post_dir).resolve()
     plan = read_plan(post)
-    style = scene_style(post)
     state_path = post / "work/draft.json"
     state = read_json(state_path)
     redo = {f"{int(r):02d}" if r.isdigit() else r.lower() for r in a.redo}
@@ -271,6 +270,7 @@ def draft(a) -> int:
         print("nothing changed in plan.md (use --redo 05 to do one again)")
         return 0
     need(*["samin-voice"] * bool(voice), *["gemini-api"] * bool(art))
+    style = scene_style(post) if art else {}
 
     # pending until it succeeds, so a stopped or failed --redo is done again by the next plain run
     for key in [f"voice:{s}" for s in voice] + [f"scene:{s}" for s in art]:
@@ -401,6 +401,15 @@ def slide_labels(s: dict) -> str:
     return "\n\n".join(filter(None, out))
 
 
+PLACE = re.compile(r"(?<=[a-z]) +\d(?: +of +\d+)?(?= *(?:·|$))", re.I | re.M)
+
+
+def slide_figures(s: dict) -> str:
+    """The labels as the figure check reads them. "Fix 4 · Auto tests" and "Step 3 of 5" are places in a list, not figures; numbers[] holds figures only."""
+    f = s.get("fields", {})
+    return PLACE.sub("", slide_labels({"fields": {**f, "numbers": None}})) + "\n\n" + slide_labels({"fields": {"numbers": f.get("numbers")}})
+
+
 def slide_text(s: dict) -> str:
     """Every word written for one slide. Other people's posts are left out: they are quoted, not written."""
     return "\n\n".join(filter(None, [slide_labels(s), slide_sentences(s)]))
@@ -416,21 +425,33 @@ def slide_sentences(s: dict) -> str:
     return "\n\n".join(line for p in parts if p for line in re.split(r"(?<=[.!?”])\s+(?=[A-Z0-9“$])", p))
 
 
+def known_facts(post: Path) -> str:
+    """What the figures on the slides may come from: plan.md, facts.md and the saved proof."""
+    known = [p.read_text(encoding="utf-8", errors="ignore") for p in (post / "plan.md", post / "facts.md") if p.is_file()]
+    for p in sorted((post / "assets/proof").glob("*.json")):
+        tw = read_json(p).get("tweet")
+        if isinstance(tw, dict):  # a saved X post vouches for what its card shows, not for its ids, times and other counts
+            who = tw.get("author") or {}
+            day = datetime.datetime.fromtimestamp(tw["created_timestamp"]).strftime("%b %-d, %Y") if tw.get("created_timestamp") else ""
+            known.append(f"{who.get('name')} @{who.get('screen_name')} {day}\n{tw.get('text')}\n{tw.get('likes')} likes {tw.get('views')} views")
+        else:
+            known.append(p.read_text(encoding="utf-8", errors="ignore"))
+    return re.sub(r"(?<=\d),(?=\d{3}\b)", "", "\n".join(known)).strip()  # the number check splits "19,250" on its comma
+
+
 def check_copy(post: Path, deck: dict) -> list[str]:
     """Every slide and the caption through the three voice checks. Returns the problems found."""
     d = post / "work/voice"
     d.mkdir(parents=True, exist_ok=True)
     texts = {f"slide {i:02d}": slide_sentences(s) for i, s in enumerate(deck["slides"], 1)}
-    labels = {f"slide {i:02d}": slide_labels(s) for i, s in enumerate(deck["slides"], 1)}
+    labels = {f"slide {i:02d}": slide_figures(s) for i, s in enumerate(deck["slides"], 1)}
     caption = (deck.get("caption") or "").strip()
     problems = []
     if caption:
         texts["caption"] = caption
     else:
         problems.append('caption: deck.json has no "caption"')
-    known = [p.read_text(encoding="utf-8", errors="ignore") for p in
-             [post / "plan.md", post / "facts.md", *sorted((post / "assets/proof").glob("*.json"))] if p.is_file()]
-    context = re.sub(r"(?<=\d),(?=\d{3}\b)", "", "\n".join(known))  # the number check splits "19,250" on its comma
+    context = known_facts(post)
     tool = shutil.which("inkling-tweet")
     if tool:  # voice_gate_v5 is a module of that tool, not a command
         sys.path.insert(0, str(Path(tool).resolve().parents[1] / "src"))
@@ -447,7 +468,7 @@ def check_copy(post: Path, deck: dict) -> list[str]:
         found = []
         for tool, cmd in (("samin-voice", ["samin-voice", "check", "x-post", str(path), "--json"]),
                           ("inkling", ["inkling-tweet", "check", str(path), "--format", "x-post", "--json"])):
-            r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            r = run_tool(cmd, VOICE_TIME)
             try:
                 res = json.loads(r.stdout)
                 why = res.get("errors") or res.get("violations")
@@ -460,9 +481,8 @@ def check_copy(post: Path, deck: dict) -> list[str]:
                 found.append(f"{name}: {tool}: {json.dumps(why, ensure_ascii=False)[:300]}")
         if gate:
             score, bad = gate(text, context)
-            # a label is no sentence, so of all the rules only the one about figures nobody gave applies; "Tip 3" is a place, not a figure
-            label = re.sub(r"\b(tip|step|part|rule|level|round|reason) \d+", r"\1", labels.get(name, ""), flags=re.I)
-            made_up = [b for b in gate(label, context)[1] if re.match(r"invented_(num|pct|dollar|multiplier)", str(b))]
+            # a label is no sentence, so of all the rules only the one about figures nobody gave applies
+            made_up = [b for b in gate(labels.get(name, ""), context)[1] if re.match(r"invented_(num|pct|dollar|multiplier)", str(b))]
             if score != 1 or bad or made_up:
                 bad = [*bad, *made_up]
                 found.append(f"{name}: voice_gate_v5: {json.dumps(bad, ensure_ascii=False, default=str)[:300]}")
@@ -487,12 +507,12 @@ def write_copy_md(post: Path, deck: dict, last: str | None) -> str:
     lines = [f"# {post.name}", "<!-- written from deck.json by carousel.py -->"]
     for i, s in enumerate(deck["slides"], 1):
         lines += [f"## Slide {i:02d}", slide_text(s)]
-        lines += [f"{t['name']} {t['handle']}: {t['text']}" for t in s.get("fields", {}).get("tweets", [])]
+        lines += [f"{t.get('name', '')} {t.get('handle', '')}: {t.get('text', '')}" for t in s.get("fields", {}).get("tweets") or [] if isinstance(t, dict)]
     lines += ["## Caption", (deck.get("caption") or "").strip()]
     new = ("\n\n".join(lines) + "\n").encode()
     if path.is_file() and sha(path.read_bytes()) not in (last, sha(new)):
         kept = set_aside(path, post / "work/older")
-        print(f"copy.md had changes that were not in deck.json: that version is now {kept.relative_to(post)}; make changes in deck.json")
+        print(f"copy.md was not the version this command wrote last, so it is kept as {kept.relative_to(post)}; make changes in deck.json")
     path.write_bytes(new)
     return sha(new)
 
@@ -504,21 +524,51 @@ def own_brand(post: Path) -> Path:
 
 # ------------------------------------------------------------------ render and ship
 
+def texts(v) -> list[str]:
+    """Every text value in a deck."""
+    if isinstance(v, (dict, list)):
+        return [t for x in (v.values() if isinstance(v, dict) else v) for t in texts(x)]
+    return [v] if isinstance(v, str) else []
+
+
 def inputs(post: Path, brand: Path) -> dict[str, str]:
-    """The hash of every file that shapes the slides or says what they may claim."""
-    deck = post / "deck.json"
-    text = deck.read_text(encoding="utf-8") if deck.is_file() else ""
-    named = [n for n in re.findall(r'"([^"\\\n]{1,120})"', text) if FILE.search(n)]  # a picture may sit outside assets/
+    """The hash of every file that shapes the slides or says what they may claim. Paths inside the post are relative, so it can move."""
+    def name(p: Path) -> str:
+        return str(p.relative_to(post) if p.is_relative_to(post) else p)
+
+    named = [t.strip() for t in texts(read_json(post / "deck.json"))]  # a picture may sit outside assets/
     files = [post / n for n in ("deck.json", "post.css", "facts.md", "plan.md", "copy.md", *named)]
     for folder in (post / "assets", brand, BRAND):  # what the brand folder lacks comes from this skill's own
         files += folder.rglob("*")
-    return {"brand": str(brand), **{str(p.relative_to(post) if p.is_relative_to(post) else p): sha(p.read_bytes())
-                                    for p in files if p.is_file() and not p.name.startswith(".")}}
+    return {"brand": name(brand), **{name(p): sha(p.read_bytes()) for p in files if os.path.isfile(p) and not p.name.startswith(".")}}
 
 
 def outputs(post: Path, deck: dict) -> dict[str, bytes]:
     names = [*(f"slide-{i:02d}.png" for i in range(1, len(deck["slides"]) + 1)), "contact.jpg", "caption.txt"]
     return {n: (post / "out" / n).read_bytes() for n in names if (post / "out" / n).is_file()}
+
+
+def incomplete(deck: dict, files: dict[str, bytes]) -> str:
+    """What is wrong with the set in out/, or nothing: every file there, every slide the right size, no picture twice."""
+    slides = [f"slide-{i:02d}.png" for i in range(1, len(deck["slides"]) + 1)]
+    if gone := [n for n in (*slides, "contact.jpg", "caption.txt") if not files.get(n)]:
+        return f"out/ has no {', '.join(gone)}"
+    same: dict[bytes, str] = {}
+    for n in slides:
+        size = [int.from_bytes(files[n][16:20], "big"), int.from_bytes(files[n][20:24], "big")]
+        if size != deck.get("size", [1080, 1350]):
+            return f"{n} is {size[0]}x{size[1]}, not the size of the deck"
+        if files[n] in same:
+            return f"{n} is the same picture as {same[files[n]]}"
+        same[files[n]] = n
+    return ""
+
+
+def keep_edits(post: Path, files: list[Path], known: dict, who: str) -> None:
+    """Move every file that is not what `who` wrote there last into work/older, and say so. `known` holds the hashes of what it wrote."""
+    kept = [f"{p.name} as {set_aside(p, post / 'work/older').name}" for p in files if p.is_file() and sha(p.read_bytes()) != known.get(p.name)]
+    if kept:
+        print(f"{who}: kept in work/older, because the last {who} did not write them: {', '.join(kept)}. Make changes in deck.json")
 
 
 def changed(before: dict, now: dict) -> str:
@@ -527,12 +577,9 @@ def changed(before: dict, now: dict) -> str:
 
 
 def last_render(post: Path) -> dict:
-    """work/checks.json: the inputs of the last render, and its outputs when every check passed."""
-    try:
-        seen = json.loads((post / "work/checks.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        seen = {}
-    return seen if isinstance(seen.get("inputs"), dict) else {"inputs": {}, "outputs": {}}
+    """work/checks.json: the inputs of the last render, what it wrote to out/, and whether every check passed."""
+    seen = read_json(post / "work/checks.json")
+    return seen if isinstance(seen.get("inputs"), dict) and isinstance(seen.get("outputs"), dict) else {"inputs": {}, "outputs": {}}
 
 
 def load_deck(post: Path) -> dict:
@@ -542,6 +589,14 @@ def load_deck(post: Path) -> dict:
         raise SystemExit(f"no deck.json in {post}")
     except ValueError as e:
         raise SystemExit(f"deck.json is not valid JSON: {e}")
+    slides = deck.get("slides") if isinstance(deck, dict) else None
+    if not isinstance(slides, list) or not slides:
+        raise SystemExit('deck.json has no slides; write it as {"caption": "...", "slides": [{"layout": "news-scene", "fields": {...}}]}')
+    for i, s in enumerate(slides, 1):
+        if not (isinstance(s, dict) and isinstance(s.get("fields", {}), dict)):
+            raise SystemExit(f'deck.json: slide {i} is not written as {{"layout": "news-scene", "fields": {{...}}}}; fix it and run this again')
+    if not isinstance(deck.get("caption") or "", str):
+        raise SystemExit("deck.json: the caption is not text; put it in one pair of quotation marks")
     copy = post / "copy.md"
     if not (deck.get("caption") or "").strip() and copy.is_file():  # where hand-made posts keep it
         found = re.search(r"^##\s+Caption\s*\n+(.+?)(?=^## |\Z)", copy.read_text(encoding="utf-8"), re.M | re.S | re.I)
@@ -553,8 +608,12 @@ def render_post(a) -> int:
     post = Path(a.post_dir).resolve()
     brand = Path(a.brand or own_brand(post)).resolve()
     before = inputs(post, brand)
-    deck = load_deck(post)
-    before["copy.md"] = write_copy_md(post, deck, last_render(post)["inputs"].get("copy.md"))
+    deck, seen = load_deck(post), last_render(post)
+    need("samin-voice", "inkling-tweet", "node")
+    checks, out = post / "work/checks.json", post / "out"
+    before["copy.md"] = write_copy_md(post, deck, seen["inputs"].get("copy.md"))
+    write_json(checks, {"inputs": before, "outputs": seen["outputs"], "clean": False})  # now, so a stopped render knows its own copy.md
+    keep_edits(post, [*sorted(out.glob("slide-*.png")), out / "contact.jpg", out / "caption.txt"], seen["outputs"], "render")
     with cf.ThreadPoolExecutor(1) as pool:
         copy = pool.submit(check_copy, post, deck)
         code = render.main([str(post), "--stills", "--check", "--brand", str(brand)])
@@ -562,14 +621,23 @@ def render_post(a) -> int:
     print("copy: " + ("all checks pass" if not problems else f"{len(problems)} problem(s)"))
     for p in problems:
         print("  " + p)
+    if not known_facts(post):
+        print("  note: figures could not be checked, because this post has no plan.md, facts.md or saved proof; put its facts in facts.md and render again")
+    wrote = seen["outputs"]
+    if not code:
+        caption = (deck.get("caption") or "").strip()
+        if caption:  # from the deck: in copy.md a caption line that starts with # looks like the next heading
+            (out / "caption.txt").write_text(caption + "\n", encoding="utf-8")
+        files = outputs(post, deck)
+        wrote = {n: sha(d) for n, d in files.items()}
+        if wrong := incomplete(deck, files):
+            print(f"render: {wrong}, so this render does not count; fix that and run render again", file=sys.stderr)
+            code = 1
     moved = changed(before, inputs(post, brand))
     if moved:
         print(f"render: {moved} changed while the slides were being made, so this render does not count; run render again", file=sys.stderr)
     code = code or (4 if problems else 1 if moved else 0)
-    (post / "work").mkdir(exist_ok=True)
-    (post / "work/checks.json").write_text(json.dumps({
-        "inputs": before, "outputs": {} if code else {n: sha(d) for n, d in outputs(post, deck).items()},
-        "copy_problems": problems}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_json(checks, {"inputs": before, "outputs": wrote, "clean": not code})
     return code
 
 
@@ -577,44 +645,33 @@ def ship(a) -> int:
     post = Path(a.post_dir).resolve()
     seen, deck, why = last_render(post), load_deck(post), ""
     files = outputs(post, deck)
-    if not seen["outputs"]:
+    if not seen.get("clean"):
         why = "there is no render yet that passed every check"
-    elif moved := changed(seen["inputs"], inputs(post, Path(a.brand or seen["inputs"]["brand"]).resolve())):
+    elif moved := changed(seen["inputs"], inputs(post, Path(a.brand or post / seen["inputs"]["brand"]).resolve())):
         why = f"{moved} changed since the last render"
     elif moved := changed(seen["outputs"], {n: sha(d) for n, d in files.items()}):
-        why = f"{moved} in out/ changed since the render that was checked"
+        why = f"{moved} in out/ is not what the checked render wrote; if you edited it, put the change in deck.json"
     if why:
         print(f"ship: nothing delivered, because {why}. Run `carousel.py render`, look at out/contact.jpg, then ship again.", file=sys.stderr)
         return 1
-    slides = [n for n in files if n.startswith("slide-")]
-    if len(files) != len(deck["slides"]) + 2:
-        print(f"ship: nothing delivered, because out/ holds only {', '.join(files)}; run render again and read what it says", file=sys.stderr)
-        return 1
-    same = {}
-    for n in slides:
-        size = [int.from_bytes(files[n][16:20], "big"), int.from_bytes(files[n][20:24], "big")]
-        if size != deck.get("size", [1080, 1350]):
-            print(f"ship: {n} is {size[0]}x{size[1]}", file=sys.stderr)
-            return 1
-        if files[n] in same:
-            print(f"ship: {n} is the same picture as {same[files[n]]}", file=sys.stderr)
-            return 1
-        same[files[n]] = n
+    delivered = [*sorted(post.glob("slide-*.png")), post / "contact.jpg", post / "caption.txt"]
+    last_ship = read_json(post / "qc.json").get("sha256")
+    keep_edits(post, delivered, last_ship if isinstance(last_ship, dict) else {}, "ship")
     set_aside(post / "qc.json", post / "work/older")  # it vouches for the set before; the new one is written last
     for old in post.glob("slide-*.png"):
         if old.name not in files:
             set_aside(old, post / "work/older")
     for name, data in files.items():
         (post / name).write_bytes(data)
-    first, last = deck["slides"][0]["fields"], deck["slides"][-1]["fields"]
-    art = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((post / "work/art").glob("scene-*.json"))]
-    (post / "qc.json").write_text(json.dumps({
-        "made": datetime.datetime.now().isoformat(timespec="seconds"), "slides": len(slides), "size": deck.get("size", [1080, 1350]),
+    slides, last = len(deck["slides"]), deck["slides"][-1].get("fields", {})
+    write_json(post / "qc.json", {
+        "made": datetime.datetime.now().isoformat(timespec="seconds"), "slides": slides, "size": deck.get("size", [1080, 1350]),
         "keyword": plain(last.get("keyword", "")), "layout": "no overflow, lint clean", "copy": "samin-voice, inkling and voice_gate_v5 pass on every slide and the caption",
-        "published": False, "sha256": seen["outputs"], "art": art}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        "published": False, "sha256": seen["outputs"],
+        "art": [read_json(p) for p in sorted((post / "work/art").glob("scene-*.json"))]})
     print(f"delivered: {post}")
-    print("cover: " + slide_text({"fields": first}).replace("\n\n", " / "))
-    print(f"slides: {len(slides)}   keyword: {plain(last.get('keyword', ''))}\ncaption:\n{(post / 'caption.txt').read_text(encoding='utf-8').strip()}")
+    print("cover: " + slide_text(deck["slides"][0]).replace("\n\n", " / "))
+    print(f"slides: {slides}   keyword: {plain(last.get('keyword', ''))}\ncaption:\n{(post / 'caption.txt').read_text(encoding='utf-8').strip()}")
     return 0
 
 

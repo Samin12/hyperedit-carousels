@@ -167,7 +167,11 @@ class CopyChecks(Base):
             self.assertIn("boom", found[0])
         tool.write_text("""#!/bin/sh\necho '{"ok": false, "errors": ["a dash"]}'\nexit 1\n""")
         self.assertEqual(carousel.check_copy(self.post, self.DECK)[0], 'slide 01: samin-voice: ["a dash"]')
-
+        tool.write_text("#!/no/such/shell\n")
+        self.assertIn("could not start samin-voice", carousel.check_copy(self.post, self.DECK)[0])
+        tool.write_text("#!/bin/sh\nexec sleep 20\n")
+        with mock.patch.object(carousel, "VOICE_TIME", 1):
+            self.assertIn("timed out after 1 s", carousel.check_copy(self.post, self.DECK)[0])
 
     def test_a_label_is_checked_for_made_up_figures_only(self):
         self.stand_ins()
@@ -177,7 +181,7 @@ class CopyChecks(Base):
             return (0 if bad else 1), bad
         (self.post / "facts.md").write_text("The survey ran Dec 17-19. 73% of adults said yes.")
         body = "A sentence long enough for the gate to be happy with it."
-        slides = [{"layout": "news-proof", "fields": {"num": "04", "label": "Tip 5 · Survey", "head": "Most said yes.", "body": body, "preview_label": "Dec 17–19",
+        slides = [{"layout": "news-proof", "fields": {"num": "04", "label": "Fix 5 · Survey", "head": "Most said yes.", "body": body, "preview_label": "Dec 17–19",
                                                       "numbers": [{"value": "73%", "unit": "of adults"}]}},
                   {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": body, "keyword": "KEY"}}]
         deck = {"caption": body + "\n\nComment KEY for the guide.", "slides": slides}
@@ -185,6 +189,31 @@ class CopyChecks(Base):
             self.assertEqual(carousel.check_copy(self.post, deck), [])
             slides[0]["fields"]["numbers"][0]["value"] = "91%"
             self.assertEqual(carousel.check_copy(self.post, deck), ['slide 01: voice_gate_v5: ["invented_num:91"]'])
+
+    def test_a_place_in_a_list_is_no_figure(self):
+        def figures(**fields):
+            return re.findall(r"\d+", carousel.slide_figures({"fields": fields}))
+        for label in ("Fix 4 · Auto tests", "Mistake 5", "Get ready · Step 6", "Step 3 of 5", "Service 3 of 12  ·  Emails", "LESSON 8 · X"):
+            self.assertEqual(figures(label=label), [], label)
+        for label in ("Up 4% · Week", "Raised $4", "Now 4x · Faster", "Took 4K", "Took 4 M", "Fix 40", "4 states", "Fix 4 bugs", "Fix 4.5", "Step 3 of 5%", "Opus-5"):
+            self.assertNotEqual(figures(label=label), [], label)
+        self.assertEqual(figures(label="Fix", kicker="7"), ["7"], "the next label is no part of this one")
+        self.assertEqual(figures(label="Tip 4", numbers=[{"value": "9", "unit": "Now 8"}]), ["9", "8"])
+
+    def test_a_saved_x_post_vouches_for_what_its_card_shows(self):
+        proof = self.post / "assets/proof"
+        proof.mkdir(parents=True)
+        (proof / "x-1.json").write_text(json.dumps({"code": 200, "tweet": {
+            "id": "777", "text": "We cut it to 41 ms.", "author": {"name": "Studio 54", "screen_name": "s54", "followers": 888}, "likes": 19250, "views": None,
+            "retweets": 999, "created_timestamp": 1798200000, "media": {"photos": [{"width": 1666}]}}}))
+        facts = carousel.known_facts(self.post)
+        for given in ("41 ms", "Studio 54", "@s54", "19250 likes", "Dec 2", "2026"):
+            self.assertIn(given, facts)
+        for other in ("777", "888", "999", "1666", "1798200000"):
+            self.assertNotIn(other, facts)
+        (proof / "page.json").write_text('{"price": "$1,200"}')
+        self.assertIn("$1200", carousel.known_facts(self.post), "other proof counts whole")
+
 
 
 class Draft(Base):
@@ -333,6 +362,7 @@ class Ship(Base):
     def setUp(self):
         super().setUp()
         self.stand_ins()
+        (self.tmp / "bin/node").symlink_to("samin-voice")  # render asks for it, and here it never runs
         self.during = lambda: None  # what happens to the post while the slides are being made
         pictures = mock.patch.object(carousel.render, "main", self.pictures)
         pictures.start()
@@ -343,8 +373,11 @@ class Ship(Base):
             (self.post / name).write_text(text)
         self.write([{"layout": "news-cover", "fields": {"bg": "b.png", "line1": "A", "accent_line": "B", "line3": "C"}}, self.CTA])
 
-    def write(self, slides):
-        (self.post / "deck.json").write_text(json.dumps({"slides": slides, "caption": "Hi.\n\nComment KEY for the guide."}))
+    def write(self, slides, caption="Hi.\n\nComment KEY for the guide."):
+        (self.post / "deck.json").write_text(json.dumps({"slides": slides, "caption": caption}))
+
+    def cover(self, **fields):
+        return {"layout": "news-cover", "fields": {"bg": "b.png", "line1": "A", "accent_line": "B", "line3": "C", **fields}}
 
     def pictures(self, argv):
         out = self.post / "out"
@@ -412,11 +445,116 @@ class Ship(Base):
         edited = copy.read_text() + "\nA line by hand.\n"
         copy.write_text(edited)
         code, out = self.run_("render")
-        self.assertIn("that version is now work/older/copy.v1.md", out)
+        self.assertIn("copy.md was not the version this command wrote last, so it is kept as work/older/copy.v1.md; make changes in deck.json", out)
         self.assertEqual((older / "copy.v1.md").read_text(), edited)
         self.assertNotIn("A line by hand.", copy.read_text())
         self.run_("render")
         self.assertEqual(len(list(older.iterdir())), 1)
+
+    def test_a_stopped_render_knows_its_own_copy_md(self):
+        self.run_("render")
+        self.write([self.cover(line1="New"), self.CTA])
+        self.during = mock.Mock(side_effect=KeyboardInterrupt)
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_("render")
+        self.during = lambda: None
+        self.refuses("no render yet that passed")
+        self.write([self.cover(line1="Newer"), self.CTA])
+        self.assertNotIn("copy.md was not", self.run_("render")[1])
+
+    def test_edits_in_out_are_kept(self):
+        older = self.post / "work/older"
+        self.run_("render")
+        (self.post / "out/caption.txt").write_text("His own line.\n")
+        png(self.post / "out/slide-01.png", 1080, 1350, (9, 9, 9))
+        (self.post / "out/slide-07.png").write_bytes(b"a spare")
+        code, out = self.run_("ship")
+        self.assertEqual(code, 1)
+        self.assertIn("caption.txt, slide-01.png in out/ is not what the checked render wrote; if you edited it, put the change in deck.json. Run `carousel.py render`", out)
+        code, out = self.run_("render")
+        self.assertEqual(code, 0, out)
+        self.assertIn("render: kept in work/older, because the last render did not write them: slide-01.png as slide-01.v1.png, slide-07.png as slide-07.v1.png, "
+                      "caption.txt as caption.v1.txt. Make changes in deck.json\n", out)
+        self.assertEqual((older / "caption.v1.txt").read_text(), "His own line.\n")
+        self.assertEqual((older / "slide-07.v1.png").read_bytes(), b"a spare")
+        self.assertEqual(self.run_("ship")[0], 0)
+
+    def test_what_a_render_with_problems_wrote_is_no_edit(self):
+        with mock.patch.object(carousel, "check_copy", return_value=["slide 01: x"]):
+            for _ in range(2):
+                code, out = self.run_("render")
+                self.assertEqual(code, 4)
+                self.assertNotIn("kept in work/older", out)
+        self.refuses("no render yet that passed")
+        self.assertEqual(set(json.loads((self.post / "work/checks.json").read_text())), {"inputs", "outputs", "clean"})
+
+    def test_edits_beside_the_deck_are_kept(self):
+        self.run_("render")
+        self.assertNotIn("kept", self.run_("ship")[1])
+        self.assertNotIn("kept", self.run_("ship")[1], "its own last delivery needs no keeping")
+        (self.post / "caption.txt").write_text("His own line.\n")
+        code, out = self.run_("ship")
+        self.assertEqual(code, 0)
+        self.assertIn("ship: kept in work/older, because the last ship did not write them: caption.txt as caption.v1.txt. Make changes in deck.json", out)
+        self.assertEqual((self.post / "work/older/caption.v1.txt").read_text(), "His own line.\n")
+        self.assertEqual((self.post / "caption.txt").read_bytes(), (self.post / "out/caption.txt").read_bytes())
+
+    def test_a_set_that_is_not_whole_does_not_count(self):
+        out = self.post / "out"
+        for during, why in ((lambda: (out / "contact.jpg").unlink(), "out/ has no contact.jpg"),
+                            (lambda: (out / "slide-02.png").unlink(), "out/ has no slide-02.png"),
+                            (lambda: shutil.copy2(out / "slide-01.png", out / "slide-02.png"), "slide-02.png is the same picture as slide-01.png"),
+                            (lambda: png(out / "slide-02.png", 100, 1350), "slide-02.png is 100x1350, not the size of the deck")):
+            self.during = during
+            code, text = self.run_("render")
+            self.assertEqual(code, 1)
+            self.assertIn(f"render: {why}, so this render does not count; fix that and run render again", text)
+            self.refuses("no render yet that passed")
+
+    def test_a_post_that_moved_with_its_own_brand_folder_still_ships(self):
+        shutil.copytree(ROOT / "brand", self.post / "brand")
+        self.run_("render")
+        self.post = Path(shutil.copytree(self.post, self.tmp / "elsewhere"))
+        code, out = self.run_("ship")
+        self.assertEqual(code, 0, out)
+
+    def test_a_picture_with_any_name_counts(self):
+        for name in ("caf\u00e9.png", "p" * 150 + ".png", 'a "b".png', "x.bmp"):
+            self.write([self.cover(bg=name), self.CTA])
+            png(self.post / name)
+            self.assertEqual(self.run_("render")[0], 0)
+            png(self.post / name, rgb=(1, 2, 3))
+            self.refuses("changed since the last render")
+
+    def test_a_caption_line_with_a_hash_arrives_whole(self):
+        caption = "Three rules.\n\n# 1 rule\n## 2 rules\n#ai\n\nComment KEY for the guide."
+        self.write([self.cover(), self.CTA], caption)
+        self.assertEqual(self.run_("render")[0], 0)
+        self.assertEqual((self.post / "out/caption.txt").read_text(), caption + "\n")
+
+    def test_a_post_without_facts_gets_a_note_and_still_ships(self):
+        note = "figures could not be checked, because this post has no plan.md, facts.md or saved proof"
+        self.assertNotIn(note, self.run_("render")[1])
+        for name in ("facts.md", "plan.md"):
+            (self.post / name).unlink()
+        code, out = self.run_("render")
+        self.assertEqual(code, 0)
+        self.assertIn(note, out)
+        self.assertEqual(self.run_("ship")[0], 0)
+
+    def test_render_names_a_missing_tool_before_it_starts(self):
+        (self.tmp / "bin/inkling-tweet").unlink()
+        with mock.patch.dict(os.environ, PATH=str(self.tmp / "bin")):
+            self.assertIn("nothing was started, because inkling-tweet cannot be found", self.stops("render", str(self.post)))
+        self.assertFalse((self.post / "copy.md").exists())
+
+    def test_a_deck_with_the_wrong_shape_gets_one_sentence(self):
+        for text, why in (("{}", "no slides"), ("[]", "no slides"), ('{"slides": {}}', "no slides"), ('{"slides": [', "not valid JSON"),
+                          ('{"slides": [{"layout": "a", "fields": {}}, "b"]}', "slide 2 is not written as"), ('{"slides": [{"fields": []}]}', "slide 1 is not written as"),
+                          ('{"slides": [{"layout": "a"}], "caption": ["Hi"]}', "the caption is not text")):
+            (self.post / "deck.json").write_text(text)
+            for command in ("render", "ship"):
+                self.assertIn(why, self.stops(command, str(self.post)))
 
 
 class Build(Base):
