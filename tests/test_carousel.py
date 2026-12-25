@@ -429,10 +429,6 @@ class Build(Base):
         self.assertIn(b"pHYs", b)
         self.assertEqual(a[a.index(b"IDAT"):], b[b.index(b"IDAT"):])
 
-    def deck(self, slides, **more):
-        png(self.post / "assets/a.png", 160, 90)
-        (self.post / "deck.json").write_text(json.dumps({"slides": slides, **more}))
-
     def test_every_news_layout_builds_from_its_required_fields(self):
         text = {"label": "L", "head": "Head", "body": "Body"}
         self.deck([{"layout": "news-cover", "fields": {"bg": "assets/a.png", "line1": "A", "accent_line": "B", "line3": "C"}},
@@ -523,6 +519,34 @@ class Build(Base):
     def test_false_means_absent(self):
         f = build_deck.Fields({"framed": False, "zero": 0, "yes": True}, "x")
         self.assertEqual([f.has(k) for k in ("framed", "zero", "yes")], [False, True, True])
+
+    def test_only_a_verified_author_gets_the_blue_check(self):
+        for verified, checks in ((True, 1), (False, 0), (None, 0)):
+            self.deck([{"layout": "news-post", "fields": {"label": "L", "head": "H", "body": "B", "mascot": "assets/a.png", "tweets": [
+                {"avatar": "assets/a.png", "name": "N", "handle": "@n", "posted": "Dec 1", "text": "T", "stats": "1 like", "verified": verified}]}}])
+            quiet(build_deck.build, self.post, ROOT / "brand")
+            self.assertEqual((self.post / "build/index.html").read_text().count('fill="#1d9bf0"'), checks, verified)
+
+    def test_an_overflow_check_says_run_again_only_when_nothing_else_will_check(self):
+        failed = mock.Mock(returncode=1)
+        hyperframes = self.tmp / "hf"
+        (hyperframes / "dist").mkdir(parents=True)
+        (hyperframes / "dist/deterministicFonts-1.js").write_text("")
+        with mock.patch.multiple(build_deck, chrome_path=lambda: "c", installed_hyperframes=lambda: (hyperframes, "x")), \
+                mock.patch.object(build_deck.shutil, "which", return_value="node"), mock.patch.object(build_deck.subprocess, "run", return_value=failed):
+            self.assertEqual(quiet(build_deck.run_overflow, self.post, self.tmp / "shots"), (1, ""))
+            self.assertIn("run it again", quiet(build_deck.run_overflow, self.post)[1])
+
+    def test_the_contact_sheet_before_never_stands_in_for_a_new_one(self):
+        shot = png(self.post / "build/.snap/slide-01.png")
+        (self.post / "out").mkdir()
+        (self.post / "out/contact.jpg").write_bytes(b"old")
+        manifest = {"slides": [{"n": 1, "still_at": 1}], "seconds": 7}
+        with mock.patch.object(build_deck, "build", return_value=manifest), mock.patch.multiple(
+                render, fast_stills=lambda *a: ([shot], 0), contact_sheet=lambda *a: False, snapshot=mock.Mock(side_effect=build_deck.BuildError("none"))):
+            self.assertEqual(quiet(render.main, [str(self.post), "--stills"])[0], 0)
+        self.assertTrue((self.post / "out/slide-01.png").is_file())
+        self.assertFalse((self.post / "out/contact.jpg").exists())
 
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("ffmpeg"), "needs node and ffmpeg")

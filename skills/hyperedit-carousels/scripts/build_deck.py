@@ -117,6 +117,11 @@ def opening_tags(s: str, attr: str):
 
 # ---------------------------------------------------------------- field values
 
+def present(v) -> bool:
+    """Whether a value counts as given, for a slide's fields and a list item's alike: false, null and empty do not, 0 does."""
+    return v is not None and v is not False and v not in ("", [], {})
+
+
 class Fields:
     def __init__(self, fields: dict, where: str):
         self.f = fields
@@ -125,10 +130,9 @@ class Fields:
 
     def has(self, path: str) -> bool:
         try:
-            v = self._get(path)
+            return present(self._get(path))
         except KeyError:
             return False
-        return v is not None and v is not False and v != "" and v != [] and v != {}
 
     def get(self, path: str, what: str):
         try:
@@ -267,11 +271,8 @@ class Slide:
             if not k.startswith("."):
                 return None
             if k == ".":
-                return item not in (None, "", [], {})
-            if not isinstance(item, dict):
-                return False
-            v = item.get(k[1:])
-            return v not in (None, "", [], {})
+                return present(item)
+            return isinstance(item, dict) and present(item.get(k[1:]))
 
         inst = self.apply_conditions(inst, item_has)
 
@@ -666,7 +667,7 @@ def find_brand(post: Path, brand_arg: str | None) -> Path:
     return b
 
 
-def build(post_dir, brand_dir=None, only=None, quiet=False) -> dict:
+def build(post_dir, brand_dir=None, only=None) -> dict:
     """Build <post>/build/. Returns the manifest dict. Raises BuildError."""
     post = Path(post_dir).resolve()
     deck_path = post / "deck.json"
@@ -800,8 +801,7 @@ def build(post_dir, brand_dir=None, only=None, quiet=False) -> dict:
         "duration": total, "output": deck.get("output", "stills"), "only": only, "slides": manifest_slides,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    if not quiet:
-        print(f"built {len(picked)} slide(s), {w}x{h}, {total:g}s -> {out / 'index.html'}")
+    print(f"built {len(picked)} slide(s), {w}x{h}, {total:g}s -> {out / 'index.html'}")
     return manifest
 
 
@@ -908,7 +908,7 @@ def run_overflow(build_dir: Path, shots: Path | None = None) -> int:
         cmd += ["--shots", str(shots), "--fonts", str(fonts[0])]
     sys.stdout.flush()
     code = subprocess.run(cmd).returncode
-    if code not in (0, 3):
+    if code not in (0, 3) and not shots:  # with shots, render.py goes on to check the layout without them
         print(f"overflow check: did not finish (exit {code}), so the layout is not checked; run it again", file=sys.stderr)
     return code
 

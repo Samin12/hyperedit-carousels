@@ -1,7 +1,7 @@
 // Overflow check for a built deck (build/index.html).
 //
 //   node overflow_check.mjs <build/index.html> --chrome <chrome path> [--json-out file] [--tolerance 2]
-//                           [--sparse-cover 0.16] [--sparse-font 60] [--shots <dir>] [--quiet]
+//                           [--sparse-cover 0.16] [--sparse-font 60] [--shots <dir>]
 //                           [--fonts <hyperframes dist/deterministicFonts-*.js>]
 //
 // --shots also saves <dir>/slide-NN.png, each slide at its end state, from the same open page. One
@@ -33,12 +33,11 @@ const opt = (name, dflt) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : dflt;
 };
-const page = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--") && args[i - 1] !== "--quiet"));
+const page = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
 const chrome = opt("--chrome");
 const jsonOut = opt("--json-out");
 const shots = opt("--shots");
 const fontsModule = opt("--fonts");
-const quiet = args.includes("--quiet");
 const tol = Number(opt("--tolerance", "2"));
 const IG_PX = 120;          // bottom px the Instagram UI covers on a reel / story
 const TALL = 1.7;           // height / width at or above this = a 9:16 deck
@@ -351,14 +350,14 @@ const results = [];
 let bad = 0, sparseN = 0;
 const SP = { cover: SPARSE_COVER, font: SPARSE_FONT, media: SPARSE_MEDIA };
 console.log(`overflow check: end state of each slide, ${info.w}x${info.h}`);
-if (!quiet) console.log(IG ? `  bottom ${IG}px checked (a 9:16 reel/story: Instagram's UI covers it)`
+console.log(IG ? `  bottom ${IG}px checked (a 9:16 reel/story: Instagram's UI covers it)`
                : `  bottom zone not checked (not 9:16: a carousel only has the dots over it)`);
 for (let i = 0; i < info.slides.length; i++) {
   const sl = info.slides[i];
   const r = await evaluate(`(${MEASURE.toString()})(${i}, ${tol}, ${IG}, ${JSON.stringify(SP)})`);
   if (r.warns.some((x) => x.kind === "sparse")) sparseN++;
   const name = `slide ${String(sl.n).padStart(2, "0")}  ${(sl.layout || "").padEnd(8)}`;
-  if (!r.issues.length) { if (!quiet) console.log(`  ${name} OK`); }
+  if (!r.issues.length) console.log(`  ${name} OK`);
   else {
     bad++;
     console.log(`  ${name} OVERFLOW`);

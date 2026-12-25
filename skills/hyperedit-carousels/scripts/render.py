@@ -28,8 +28,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_deck  # noqa: E402
 
-HF = build_deck.HF_PKG
-
 
 def run(cmd: list[str], what: str) -> subprocess.CompletedProcess:
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -221,6 +219,7 @@ def main(argv=None) -> int:
 
         # contact sheet: every slide in out/, not just the ones rendered now
         sheet = out / "contact.jpg"
+        sheet.unlink(missing_ok=True)  # the one before must not stand in for this one if making it fails
         sheet_note = None
         if mode == "stills":
             frames = sorted(out.glob("slide-*.png"))
