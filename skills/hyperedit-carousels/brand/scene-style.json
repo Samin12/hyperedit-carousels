@@ -1,0 +1,13 @@
+{
+  "about": "Added to every scene in plan.md by carousel.py draft. Collected from the prompts behind the December 2026 carousels, so an agent only describes what happens in the picture.",
+  "references": {
+    "cover": ["mascots/duo-point.png", "mascots/cover-night-room.jpg"],
+    "cut": ["mascots/duo-point.png"],
+    "full": ["mascots/duo-point.png"]
+  },
+  "characters": "Create ONE original pixel-art illustration for an editorial carousel. Reference 1 is the exact character sheet, for identity only: Samin, the presenter. His sidekick is Claude, a short, cute, chunky clay-orange rounded rectangle with black dot eyes, blushing cheeks and tiny arms and feet. Match both designs exactly and redraw them acting out the new scene, with new poses and expressions, no hard hat and no tools unless the scene asks. Polished handcrafted 16-bit game art: chunky square pixels on one grid, near-black pixel outlines, stepped light and shadow, simple silhouettes that read on a phone, rich cinnamon, coral red, turquoise, honey gold and midnight blue. No smooth vector shapes, no gradients on characters, no painterly or blurred pixels, no realism, no 3D.",
+  "cover": "Portrait key art that fills the canvas. Reference 2 only shows the lighting and how much empty space to leave. The top 49 percent of the whole canvas is truly empty, one even near-black #0A0A0C with no stars, glow or detail. Everything important happens in the bottom half, every face lower than halfway down, dramatic close framing, cinematic amber and teal rim light, readable at thumbnail size. The bottom 7 percent is dark and plain.",
+  "cut": "White canvas #FFFFFF from edge to edge. One freestanding sprite scene, big and centred, filling the frame with a narrow but clear white margin on all four sides. Every foot and prop stays inside the picture. No painted room or background, no border, no box around the scene. Only a small flat pixel shadow on the ground.",
+  "full": "One continuous scene with its background, filling the frame to the edges with no margin and no border. Warm directional light, deep midnight shadows, the key action big and easy to read.",
+  "always": "Do NOT add any lettering, text, logo, label, number, caption, watermark, signature or speech bubble."
+}

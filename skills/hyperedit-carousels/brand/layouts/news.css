@@ -1,0 +1,144 @@
+/* The news family (news-cover, news-scene, news-proof, news-post, news-cta).
+   Collected from the CSS that was being rewritten in every post folder in December 2026, so a normal deck
+   needs none of its own. Everything is scoped to .l-news / .l-news-cover: older layouts are untouched.
+   One post that really needs a tweak gets a post.css beside its deck.json. */
+
+/* ---------- cover ---------- */
+.l-news-cover { background: #0a0a0c; color: var(--cream); padding: 50px 66px 40px; }
+.l-news-cover > * { position: relative; z-index: 2; }
+.l-news-cover .nc-art { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+.l-news-cover .nc-shade { position: absolute; z-index: 1; inset: 0; background: linear-gradient(180deg, #0a0a0c 0%, #0a0a0c 21%, rgba(10,10,12,.93) 30%, rgba(10,10,12,.55) 40%, rgba(10,10,12,0) 50%, rgba(6,7,11,0) 87%, rgba(6,7,11,.93) 98%); }
+.l-news-cover .nc-label { display: flex; align-items: center; gap: 14px; min-height: 38px; margin: 0 0 14px 4px; font-size: 31px; font-weight: 740; letter-spacing: -.008em; line-height: 1.1; color: #f6d9c8; }
+.l-news-cover .nc-label img { width: 38px; height: 38px; object-fit: contain; }
+.l-news-cover .nc-label i { width: 16px; height: 16px; margin: 0 6px 0 4px; border-radius: 50%; background: #f3815e; box-shadow: 0 0 0 5px #632f22; }
+.l-news-cover .nc-title { display: flex; flex-direction: column; font-family: var(--font-head); font-weight: 700; letter-spacing: -.037em; }
+.l-news-cover .nc-title > span { display: block; width: 100%; white-space: nowrap; font-size: 120px; line-height: 1.045; }
+.l-news-cover .nc-title > .nc-accent { font-size: 146px; line-height: 1.03; color: #e58562; }
+.l-news-cover .nc-line { display: block; flex: none; margin: 12px 0 0 4px; }
+.l-news-cover .nc-cue { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; }
+.l-news-cover .nc-cue p { font-size: 43px; font-weight: 670; line-height: 1.16; letter-spacing: -.02em; color: #fff; transform: rotate(-1.6deg); transform-origin: left center; text-shadow: 0 3px 14px #07080c, 0 0 5px #07080c; }
+.l-news-cover .nc-cue p > span { display: block; white-space: nowrap; }
+.l-news-cover .nc-cue svg { flex: none; margin-top: 30px; filter: drop-shadow(0 2px 5px #07080c); }
+.l-news-cover .nc-center { justify-content: center; }
+.l-news-cover .nc-right { justify-content: flex-end; }
+.l-news-cover .nc-arrow-left { flex-direction: row-reverse; }
+.l-news-cover .nc-arrow-left svg { transform: scaleX(-1); }
+.l-news-cover .nc-arrow-none svg { display: none; }
+.l-news-cover .ig-bar { margin-top: auto; color: #fff; }
+.l-news-cover .edge-nav { position: absolute; right: 13px; width: 45px; height: 45px; }
+
+/* ---------- shared text ---------- */
+.l-news { padding: 52px 68px 38px; }
+.l-news .n-top { flex: none; display: flex; margin-bottom: 23px; }
+.l-news .n-chip { display: inline-flex; align-items: center; gap: 15px; max-width: 100%; padding: 13px 25px; border-radius: 999px; background: var(--chip-bg); border: 1.5px solid rgba(217,119,87,.28); box-shadow: 0 2px 10px rgba(58,42,26,.06); font-size: 28px; font-weight: 690; letter-spacing: -.01em; line-height: 1; color: var(--slate); white-space: nowrap; }
+.l-news .n-chip b { font-weight: 850; color: #a84629; }
+.l-news .n-title { flex: none; font-size: 108px; font-weight: 890; letter-spacing: -.043em; line-height: 1.065; color: var(--ink); }
+.l-news .n-title > span { display: block; width: 100%; white-space: nowrap; }
+.l-news .n-title > span + span { margin-top: 5px; }
+.l-news .n-title em { display: inline-block; padding: 0 20px 10px 18px; border-radius: 18px; background: var(--accent); box-shadow: 0 6px 20px rgba(217,119,87,.26); font-family: var(--font-head); font-style: normal; font-weight: 700; letter-spacing: -.03em; line-height: 1.04; color: #fff; }
+.l-news .n-body { flex: none; margin-top: 23px; font-size: 42px; font-weight: 500; line-height: 1.27; letter-spacing: -.02em; color: var(--slate); text-wrap: balance; }
+.l-news .n-lines > span { display: block; width: 100%; white-space: nowrap; }
+.l-news .n-body b { font-weight: 790; }
+.l-news .n-body em { font-style: normal; font-weight: 790; color: var(--accent-deep); }
+
+/* ---------- the picture ---------- */
+.l-news .n-stage { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; margin: 26px 0 24px; }
+.l-news .n-row { flex-direction: row; gap: 20px; }
+.l-news .n-art { flex: 1; min-height: 0; min-width: 0; width: 100%; }
+.l-news .n-art > img { width: 100%; height: 100%; object-fit: contain; }
+.l-news .n-cut { mix-blend-mode: multiply; }
+.l-news .n-framed { position: relative; max-height: 560px; border: 4px solid #1c1a21; border-radius: 24px; box-shadow: 0 8px 0 rgba(32,25,24,.09); overflow: hidden; background: #102431; }
+.l-news .n-framed > img { object-fit: cover; }
+
+/* The bubble's box includes its tail, so the overflow check measures the whole thing. */
+.l-news .n-bubble { position: relative; isolation: isolate; flex: none; max-width: 92%; padding: 20px 32px 42px; font-size: 36px; font-weight: 700; line-height: 1.17; letter-spacing: -.02em; text-align: center; text-wrap: balance; color: var(--ink); }
+.l-news .n-bubble::before { content: ""; position: absolute; inset: 0 0 20px; background: #fff; border: 4px solid #181715; border-radius: 17px; box-shadow: 5px 5px 0 rgba(23,23,20,.12); }
+.l-news .n-bubble::after { content: ""; position: absolute; left: calc(50% - 11px); bottom: 10px; width: 22px; height: 22px; background: #fff; border: solid #181715; border-width: 0 4px 4px 0; transform: rotate(45deg); }
+.l-news .n-bubble > span { position: relative; z-index: 1; }
+.l-news .n-bubble em { font-style: normal; font-weight: 790; color: #b94d2d; }
+.l-news .n-left { align-self: flex-start; margin-left: 26px; }
+.l-news .n-left::after { left: 17%; }
+.l-news .n-right { align-self: flex-end; margin-right: 26px; }
+.l-news .n-right::after { left: 79%; }
+
+/* ---------- a real screenshot ---------- */
+.l-news .h { width: 15px; height: 15px; }
+.l-news .n-shot { position: relative; isolation: isolate; flex: 0 1 560px; max-height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 50px 18px 60px; }
+.l-news .n-shot::before, .l-news .n-card::before { content: ""; position: absolute; background: #fff; border: 3px solid var(--accent); border-radius: 15px; box-shadow: 0 10px 24px rgba(86,51,33,.12); }
+.l-news .n-shot::before { inset: 24px 8px 42px; }
+.l-news .n-shot > img, .l-news .n-card > div, .l-news .n-card > p { position: relative; z-index: 1; }
+.l-news .n-shot > img { width: 100%; min-height: 0; height: auto; max-height: 440px; object-fit: contain; border-radius: 7px; }
+.l-news .n-shot .h-tl, .l-news .n-shot .h-tr { top: 18px; }
+.l-news .n-shot .h-bl, .l-news .n-shot .h-br { bottom: 36px; }
+.l-news .n-shot .h-tl, .l-news .n-shot .h-bl { left: 2px; }
+.l-news .n-shot .h-tr, .l-news .n-shot .h-br { right: 2px; }
+.l-news .n-shot .claude-cursor { right: 32px; bottom: 4px; }
+.l-news .n-shot-wide { flex: 0 1 auto; width: 100%; }
+.l-news .n-shot-wide > img { max-height: 470px; }
+.l-news .n-over { flex: 1; min-height: 0; width: 100%; display: flex; }
+.l-news .n-over + .n-shot-wide { flex: none; margin-top: 2px; padding: 40px 18px 50px; }
+.l-news .n-over + .n-shot-wide::before { inset: 16px 8px 34px; }
+.l-news .n-over + .n-shot-wide .h-tl, .l-news .n-over + .n-shot-wide .h-tr { top: 10px; }
+.l-news .n-over + .n-shot-wide .h-bl, .l-news .n-over + .n-shot-wide .h-br { bottom: 28px; }
+.l-news .n-over + .n-shot-wide .n-pill { top: -4px; }
+.l-news .n-over + .n-shot-wide > img { max-height: 190px; }
+.l-news .n-numbers { flex: 0 1 460px; align-self: center; }
+.l-news .n-figures { position: relative; z-index: 1; padding: 22px 26px 16px; }
+.l-news .n-figures > p + p { margin-top: 18px; padding-top: 16px; border-top: 3px dashed #ddc1ae; }
+.l-news .n-figures b { display: block; font-family: var(--font-head); font-size: 96px; font-weight: 700; line-height: 1.12; letter-spacing: -.035em; white-space: nowrap; }
+.l-news .n-figures p > span { display: block; font-size: 35px; font-weight: 660; line-height: 1.2; letter-spacing: -.02em; color: var(--slate); white-space: nowrap; }
+.l-news .n-pill { position: absolute; z-index: 3; left: 26px; top: 3px; max-width: calc(100% - 52px); padding: 8px 18px 9px; border-radius: 999px; background: #c05d3d; font-size: 24px; font-weight: 790; line-height: 1.1; letter-spacing: -.01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l-news .n-side { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.l-news .n-side .n-bubble { max-width: 100%; margin: 0; padding: 18px 22px 39px; font-size: 33px; }
+.l-news .n-side .n-left, .l-news .n-side .n-right { align-self: center; }
+.l-news .n-side .n-left::after { left: 32%; }
+.l-news .n-side .n-right::after { left: 62%; }
+.l-news .n-side .n-art { flex: 0 1 400px; }
+
+/* ---------- a real X post ---------- */
+.l-news .n-posts { gap: 10px; }
+.l-news .n-cards { flex: none; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.l-news .n-posts:has(.n-framed) .n-cards { order: 2; }
+.l-news .n-card { position: relative; isolation: isolate; width: 100%; max-width: 944px; padding: 28px 36px 27px; }
+.l-news .n-card::before { inset: 8px; }
+.l-news .n-card .h-tl, .l-news .n-card .h-tr { top: 2px; }
+.l-news .n-card .h-bl, .l-news .n-card .h-br { bottom: 2px; }
+.l-news .n-card .h-tl, .l-news .n-card .h-bl { left: 2px; }
+.l-news .n-card .h-tr, .l-news .n-card .h-br { right: 2px; }
+.l-news .n-card-head { display: flex; align-items: center; gap: 11px; margin-bottom: 8px; }
+.l-news .n-card-head img { width: 51px; height: 51px; flex: none; border-radius: 50%; border: 1.5px solid var(--line); object-fit: cover; }
+.l-news .n-card-head > b { font-size: 27px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.l-news .n-card-head > span { flex: 1; min-width: 0; font-size: 23px; font-weight: 500; letter-spacing: -.015em; color: #52524e; white-space: nowrap; }
+.l-news .n-card-head .n-x { margin-left: auto; flex: none; }
+.l-news .n-card > p { font-size: 34px; font-weight: 620; line-height: 1.19; letter-spacing: -.02em; text-wrap: pretty; }
+.l-news .n-stats { margin-top: 9px; font-size: 23px; font-weight: 720; color: #975034; }
+
+/* ---------- the last slide ---------- */
+.l-news .n-hand { gap: 0; margin: 24px 0 20px; }
+.l-news .n-guide { flex: 0 0 37.5%; width: 37.5%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.l-news .n-signs { position: relative; flex: none; width: 64%; aspect-ratio: 968 / 801; max-height: 100%; }
+.l-news .n-guide + .n-signs { margin-left: -1.6%; }
+.l-news .n-signs > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.l-news .n-framed .n-signs { position: absolute; left: 54%; top: 51%; width: auto; height: 97%; transform: translate(-50%, -50%); }
+.l-news .n-framed .n-signs > img { filter: drop-shadow(2px 9px 4px rgba(29,16,31,.25)); }
+.l-news .n-sign { position: absolute; top: 9.5%; width: 34%; height: 23.5%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 3px; text-align: center; }
+.l-news .n-sign-l { left: 3.4%; transform: rotate(-3deg); }
+.l-news .n-sign-r { right: 3.2%; transform: rotate(3deg); }
+.l-news .n-sign > span { font-size: 24px; font-weight: 850; letter-spacing: .035em; line-height: 1.05; color: #31312d; }
+.l-news .n-sign > b { font-size: 41px; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+.l-news .n-sign > em { max-width: 100%; padding: 3px 11px 7px; border-radius: 10px; background: #c25a39; font-family: var(--font-head); font-size: 37px; font-style: normal; font-weight: 700; line-height: 1.04; letter-spacing: -.012em; color: #fff; white-space: nowrap; }
+
+/* ---------- footers ---------- */
+.l-news .n-tip { flex: none; display: flex; align-items: center; gap: 16px; min-height: 108px; padding: 19px 25px; border-radius: 22px; background: var(--chip-bg); border: 2px solid rgba(217,119,87,.3); box-shadow: 0 4px 16px rgba(58,42,26,.06); }
+.l-news .n-star { flex: none; font-size: 44px; font-weight: 720; line-height: 1; color: #c76545; }
+.l-news .n-tip-text { flex: 1; min-width: 0; font-size: 35px; font-weight: 590; line-height: 1.22; letter-spacing: -.023em; text-wrap: balance; color: var(--ink); }
+.l-news .n-tip-text b { font-weight: 820; }
+.l-news .n-banner { flex: none; display: flex; align-items: center; justify-content: center; min-height: 122px; padding: 16px 22px; border-radius: 24px; background: var(--ink); border: 3px solid var(--accent); box-shadow: 0 10px 22px rgba(21,20,17,.12); }
+.l-news .n-banner > span { width: 100%; text-align: center; font-size: 47px; font-weight: 900; letter-spacing: -.024em; line-height: 1.2; color: #f5f2ed; white-space: nowrap; }
+.l-news .n-banner b { display: inline-block; margin: 0 6px; padding: 5px 17px 9px; border-radius: 11px; background: var(--accent); font-family: var(--font-head); font-weight: 700; font-size: 1.08em; line-height: 1; letter-spacing: .008em; color: #fff; }
+.l-news .ig-bar { margin-top: 24px; }
+.l-news .edge-nav { right: 13px; width: 45px; height: 45px; }
+
+/* two screenshots: shrink the frame to them instead of leaving white bars at the sides */
+.l-news .n-shot:has(> img + img) { flex: 0 0 auto; align-items: center; }
+.l-news .n-shot:has(> img + img) > img { width: auto; max-width: 520px; height: 226px; }

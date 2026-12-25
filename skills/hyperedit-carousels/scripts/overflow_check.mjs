@@ -1,7 +1,12 @@
 // Overflow check for a built deck (build/index.html).
 //
 //   node overflow_check.mjs <build/index.html> --chrome <chrome path> [--json-out file] [--tolerance 2]
-//                           [--sparse-cover 0.16] [--sparse-font 60]
+//                           [--sparse-cover 0.16] [--sparse-font 60] [--shots <dir>] [--quiet]
+//                           [--fonts <hyperframes dist/deterministicFonts-*.js>]
+//
+// --shots also saves <dir>/slide-NN.png, each slide at its end state, from the same open page. One
+// browser launch then does the check and the pictures (render.py uses this for stills).
+// --fonts swaps system fonts (Arial, Georgia, ...) for the ones HyperFrames bundles, as its own snapshot does.
 //
 // Opens the page in HyperFrames' own Chrome (headless, over the DevTools protocol, no npm packages),
 // seeks the GSAP timeline to the end state of each slide and reports, per slide:
@@ -18,9 +23,9 @@
 // Exit 0 = all OK, 3 = overflow found, 1 = could not run. Needs Node 22+ (built-in WebSocket).
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
@@ -28,9 +33,12 @@ const opt = (name, dflt) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : dflt;
 };
-const page = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--")));
+const page = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--") && args[i - 1] !== "--quiet"));
 const chrome = opt("--chrome");
 const jsonOut = opt("--json-out");
+const shots = opt("--shots");
+const fontsModule = opt("--fonts");
+const quiet = args.includes("--quiet");
 const tol = Number(opt("--tolerance", "2"));
 const IG_PX = 120;          // bottom px the Instagram UI covers on a reel / story
 const TALL = 1.7;           // height / width at or above this = a 9:16 deck
@@ -49,19 +57,42 @@ if (typeof WebSocket === "undefined") {
   process.exit(1);
 }
 
-// ---- launch Chrome
 const profile = mkdtempSync(join(tmpdir(), "ct-overflow-"));
+
+// ---- the page to open (its fonts are worked out while Chrome starts)
+let html = readFileSync(resolve(page), "utf8");
+const pageFile = (async () => {
+  if (!fontsModule) return resolve(page);
+  const say = [process.stdout.write, process.stderr.write];
+  process.stdout.write = process.stderr.write = () => true; // it reports every font it reuses
+  try {
+    const { injectDeterministicFontFaces } = await import(pathToFileURL(resolve(fontsModule)).href);
+    html = await injectDeterministicFontFaces(html);
+  } finally { [process.stdout.write, process.stderr.write] = say; }
+  html = html.replace(/<head>/i, `<head><base href="${pathToFileURL(dirname(resolve(page))).href}/">`);
+  const file = join(profile, "page.html");
+  writeFileSync(file, html);
+  return file;
+})().catch((e) => fail("could not work out the page's fonts: " + e.message));
+
+// ---- launch Chrome
 const proc = spawn(chrome, [
   "--headless", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
-  "--no-default-browser-check", "--hide-scrollbars", "--disable-gpu", "--allow-file-access-from-files",
+  "--no-default-browser-check", "--hide-scrollbars", "--allow-file-access-from-files",
+  // Pictures must match `hyperframes snapshot`, so paint with its flags. Measuring alone needs no GPU.
+  ...(shots ? ["--disable-checker-imaging", "--font-render-hinting=none", "--force-color-profile=srgb", "--force-device-scale-factor=1",
+    "--ignore-gpu-blocklist", "--use-gl=angle", "--enable-gpu-rasterization",
+    ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])] : ["--disable-gpu"]),
   "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
 
-const cleanup = () => {
-  try { proc.kill(); } catch {}
-  setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }); } catch {} }, 300);
+const gone = new Promise((r) => proc.once("exit", r));
+const cleanup = async () => {
+  try { proc.kill("SIGKILL"); } catch {}
+  await Promise.race([gone, new Promise((r) => setTimeout(r, 1000))]);
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); } catch {}
 };
-const fail = (msg) => { console.error("overflow check: " + msg); cleanup(); process.exit(1); };
+const fail = async (msg) => { console.error("overflow check: " + msg); await cleanup(); process.exit(1); };
 setTimeout(() => fail("timed out"), 90000).unref();
 
 const wsUrl = await new Promise((res, rej) => {
@@ -72,7 +103,7 @@ const wsUrl = await new Promise((res, rej) => {
     if (m) res(m[1]);
   });
   proc.on("exit", (c) => rej(new Error("Chrome exited (" + c + "): " + buf.slice(-500))));
-}).catch((e) => fail(e.message));
+}).catch(async (e) => fail(e.message));
 
 // ---- minimal CDP client
 const ws = new WebSocket(wsUrl);
@@ -108,8 +139,24 @@ const evaluate = async (expression) => {
 
 await S("Page.enable");
 await S("Runtime.enable");
+const markup = html.match(/<div id="root"[^>]*>/)?.[0] ?? "";
+const declared = (k) => Number(markup.match(new RegExp(`data-${k}="(\\d+)"`))?.[1]);
+if (declared("width") && declared("height")) {
+  await S("Emulation.setDeviceMetricsOverride", { width: declared("width"), height: declared("height"), deviceScaleFactor: 1, mobile: false });
+}
+if (shots) {
+  // Chrome keeps the first scaled copy of a picture it paints. On a busy machine that could be one from the
+  // middle of the entrance animation, so keep every slide hidden until POSE shows it in its end state.
+  await S("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((_, o) => {
+    if (!document.head) return;
+    const st = document.createElement("style");
+    st.textContent = "#root > section.slide { visibility: hidden }";
+    document.head.appendChild(st);
+    o.disconnect();
+  }).observe(document, { childList: true, subtree: true });` });
+}
 const loaded = waitFor("Page.loadEventFired");
-await S("Page.navigate", { url: pathToFileURL(resolve(page)).href });
+await S("Page.navigate", { url: pathToFileURL(await pageFile).href });
 await loaded;
 await evaluate("document.fonts.ready.then(() => true)");
 const info = await evaluate(`(() => {
@@ -117,9 +164,21 @@ const info = await evaluate(`(() => {
   return { w: +r.dataset.width, h: +r.dataset.height, hasTl: !!(window.__timelines && window.__timelines.main),
     slides: [...document.querySelectorAll("#root > section.slide")].map(s => ({ n: +s.dataset.slide, layout: s.dataset.layout, start: +s.dataset.start, dur: +s.dataset.duration })) };
 })()`);
-if (!info.hasTl) fail("the page registered no timeline at window.__timelines.main");
+if (!info.hasTl) await fail("the page registered no timeline at window.__timelines.main");
 await S("Emulation.setDeviceMetricsOverride", { width: info.w, height: info.h, deviceScaleFactor: 1, mobile: false });
 const IG = info.h / info.w >= TALL ? IG_PX : 0;
+if (shots) {
+  mkdirSync(shots, { recursive: true });
+  // a picture that is still decoding would be photographed blank
+  await evaluate("Promise.all([...document.images].map((i) => i.decode().catch(() => {}))).then(() => true)");
+}
+// The slide as a viewer gets it: only this one showing, 0.2 s before its window ends (build_deck's still_at).
+const POSE = (index) => {
+  const all = document.querySelectorAll("#root > section.slide"), s = all[index];
+  all.forEach((x) => { x.style.visibility = x === s ? "visible" : "hidden"; });
+  window.__timelines.main.seek(+s.dataset.start + +s.dataset.duration - 0.2, false);
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));
+};
 
 const MEASURE = (index, tol, IG, SP) => {
   const s = document.querySelectorAll("#root > section.slide")[index];
@@ -292,25 +351,30 @@ const results = [];
 let bad = 0, sparseN = 0;
 const SP = { cover: SPARSE_COVER, font: SPARSE_FONT, media: SPARSE_MEDIA };
 console.log(`overflow check: end state of each slide, ${info.w}x${info.h}`);
-console.log(IG ? `  bottom ${IG}px checked (a 9:16 reel/story: Instagram's UI covers it)`
+if (!quiet) console.log(IG ? `  bottom ${IG}px checked (a 9:16 reel/story: Instagram's UI covers it)`
                : `  bottom zone not checked (not 9:16: a carousel only has the dots over it)`);
 for (let i = 0; i < info.slides.length; i++) {
   const sl = info.slides[i];
   const r = await evaluate(`(${MEASURE.toString()})(${i}, ${tol}, ${IG}, ${JSON.stringify(SP)})`);
   if (r.warns.some((x) => x.kind === "sparse")) sparseN++;
   const name = `slide ${String(sl.n).padStart(2, "0")}  ${(sl.layout || "").padEnd(8)}`;
-  if (!r.issues.length) console.log(`  ${name} OK`);
+  if (!r.issues.length) { if (!quiet) console.log(`  ${name} OK`); }
   else {
     bad++;
     console.log(`  ${name} OVERFLOW`);
   }
   for (const x of r.issues) console.log(`      ${x.element}: ${x.detail}`);
   for (const x of r.warns) console.log(`      warning: ${x.element}: ${x.detail}`);
+  if (shots) {
+    await evaluate(`(${POSE.toString()})(${i})`);
+    const { data } = await S("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    writeFileSync(join(shots, `slide-${String(sl.n).padStart(2, "0")}.png`), Buffer.from(data, "base64"));
+  }
   results.push({ slide: sl.n, layout: sl.layout, ok: r.issues.length === 0, issues: r.issues, warnings: r.warns, stats: r.stats });
 }
 const sparseNote = sparseN ? ` (${sparseN} sparse slide warning${sparseN > 1 ? "s" : ""})` : "";
 console.log((bad ? `overflow check: ${bad} slide(s) overflow` : "overflow check: all slides OK") + sparseNote);
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ size: [info.w, info.h], bottom_zone_px: IG, slides: results }, null, 2));
 ws.close();
-cleanup();
-setTimeout(() => process.exit(bad ? 3 : 0), 400);
+await cleanup();
+process.exit(bad ? 3 : 0);

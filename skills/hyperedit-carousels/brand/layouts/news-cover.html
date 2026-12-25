@@ -1,0 +1,13 @@
+<!-- news-cover: the dark story cover. The art fills the slide; its top half is empty and nearly black.
+     fields: bg, line1, accent_line, line3, label? (small line above the headline), logo? (picture beside it),
+     sub?, sub2? (the handwritten cue, one or two short lines), cue_at? left|center|right, arrow? right|left|none -->
+<section class="slide l-news-cover" data-defaults='{"cue_at":"left","arrow":"right"}'>
+  <img class="nc-art" src="{{img:bg}}" alt="" data-anim="fade" data-at="0" data-dur="0.7">
+  <div class="nc-shade" data-decor aria-hidden="true"></div>
+  <div class="nc-label" data-if="label" data-anim="fade" data-at="0.05"><img src="{{img:logo}}" alt="" data-if="logo"><i data-if-not="logo" data-decor></i><span>{{label}}</span></div>
+  <h1 class="nc-title" data-anim="rise" data-at="0.15" data-dur="0.7"><span data-fit="1" data-fit-min="78">{{line1}}</span><span class="nc-accent" data-fit="1" data-fit-min="88">{{accent_line}}</span><span data-fit="1" data-fit-min="78">{{line3}}</span></h1>
+  <svg class="nc-line" viewBox="0 0 540 34" width="540" height="34" fill="none" data-decor data-anim="wipe" data-at="0.5" data-dur="0.5"><path d="M8 14 C 150 4, 360 5, 530 11" stroke="#F5F2ED" stroke-width="6.5" stroke-linecap="round"/><path d="M28 26 C 180 18, 390 19, 508 23" stroke="#D97757" stroke-width="5.5" stroke-linecap="round"/></svg>
+  <div class="nc-cue nc-{{cue_at}} nc-arrow-{{arrow}}" data-if="sub" data-anim="rise" data-at="0.7"><p><span>{{sub}}</span><span data-if="sub2">{{sub2}}</span></p><svg viewBox="0 0 170 110" width="126" height="82" fill="none" data-decor><path d="M12 16 C 72 20, 118 48, 124 98" stroke="#F5F2ED" stroke-width="7" stroke-linecap="round"/><path d="M102 80 L 125 101 L 144 78" stroke="#F5F2ED" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div class="ig-bar ig-bar-dark" data-decor><span class="ig-left"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg><span data-if="handle">{{handle}}</span><span data-if-not="handle">@samin_yasar12</span></span><span class="ig-right"><em>save for later</em><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1v16.5l-7-4.4-7 4.4V4.5a1 1 0 0 1 1-1z"/></svg></span></div>
+  <div class="edge-nav edge-nav-dark" data-decor aria-hidden="true"><span>&#8250;</span></div>
+</section>

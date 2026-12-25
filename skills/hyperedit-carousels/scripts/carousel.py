@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""The carousel steps that used to be typed out again in every post folder.
+
+    carousel.py draft  <post_dir>              write every draft and paint every scene in plan.md, all at once
+    carousel.py xpost  <post_dir> <url>        fetch an X post: author, avatar, counts, ready for a news-post slide
+    carousel.py shot   <post_dir> <url> <name> photograph a page, or one element or sentence on it
+    carousel.py render <post_dir>              build, check the layout and the copy, take the slides (about 3 s)
+    carousel.py ship   <post_dir>              final checks, then copy the set next to deck.json with qc.json
+
+plan.md, one section per slide plus the caption:
+
+    ## 01
+    voice: Three short cover lines and a 5-9 word consequence. News pattern "They just did".
+    - World Labs introduced Martel on December 21.
+    - It builds a 3D city from one photo.
+    scene cover: Samin on the left, chest up, amazed, holding a printed photo. On the right a glowing
+    city rises out of it.
+    ## 02
+    voice: ...
+    scene cut 16:9: ...
+    ## caption
+    voice: ...
+
+`voice:` is the task, the bullets under it are the only facts the writer gets. `scene` is one of
+    cover  4:5, fills the slide, top half left empty for the headline
+    cut    on white, sits cut out on the paper (16:9 unless you give another ratio)
+    full   a whole scene with a background, shown in a frame (set "framed": true on the slide)
+and only needs what happens in it: who the characters are and how the art looks is added for you.
+Edit plan.md and run `draft` again to redo just what changed. Nothing is overwritten: the version before
+moves to work/. Pictures land in assets/scene-01.png, drafts in work/voice/01.md.
+
+deck.json: {"caption": "...", "slides": [{"layout": "news-scene", "fields": {...}}]}. The news-* layouts need
+no CSS; each one lists its fields at the top of brand/layouts/<name>.html.
+
+Python 3.9+, standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import datetime
+import hashlib
+import importlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import build_deck  # noqa: E402
+import render  # noqa: E402
+
+BRAND = HERE.parent / "brand"
+INKLING = Path.home() / "SaminOS/Projects/inkling-tweet/src"
+SCENE_RATIO = {"cover": "4:5", "cut": "16:9", "full": "16:9"}
+VOICE_JOBS, ART_JOBS = 10, 8  # these wait on a service, so run them side by side
+
+
+# ------------------------------------------------------------------ plan.md
+
+def read_plan(post: Path) -> dict[str, dict]:
+    path = post / "plan.md"
+    if not path.is_file():
+        raise SystemExit(f"no plan.md in {post} (see carousel.py --help for its shape)")
+    out: dict[str, dict] = {}
+    cur, part = None, None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        head = re.match(r"^##\s+(?:slide\s+)?([\w-]+)", line, re.I)
+        voice = re.match(r"^voice:\s*(.*)$", line, re.I)
+        scene = re.match(r"^scene(?:\s+(cover|cut|full))?(?:\s+(\d+:\d+))?\s*:\s*(.*)$", line, re.I)
+        if head:
+            sid = head.group(1).lower()
+            sid = f"{int(sid):02d}" if sid.isdigit() else sid
+            cur, part = out.setdefault(sid, {}), None
+        elif cur is None:
+            continue
+        elif voice:
+            cur["voice"], part = [voice.group(1)], "voice"
+        elif scene:
+            kind = (scene.group(1) or ("cover" if len(out) == 1 else "cut")).lower()
+            cur["kind"], cur["ratio"] = kind, scene.group(2) or SCENE_RATIO[kind]
+            cur["scene"], part = [scene.group(3)], "scene"
+        elif part and line.strip():
+            cur[part].append(line.strip())
+    for sec in out.values():
+        if "voice" in sec:
+            sec["voice"] = "task: " + "\n".join(sec["voice"]).strip() + "\n"
+        if "scene" in sec:
+            sec["scene"] = " ".join(sec["scene"]).strip()
+    return out
+
+
+def digest(*parts) -> str:
+    return hashlib.sha256("\0".join(str(p) for p in parts).encode()).hexdigest()[:16]
+
+
+def set_aside(path: Path, folder: Path) -> None:
+    """Move the version before into work/ as name.v1, name.v2, ..."""
+    if path.is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        n = 1
+        while (folder / f"{path.stem}.v{n}{path.suffix}").exists():
+            n += 1
+        shutil.move(str(path), folder / f"{path.stem}.v{n}{path.suffix}")
+
+
+# ------------------------------------------------------------------ draft
+
+def write_voice(post: Path, sid: str, brief: str, engine: str) -> tuple[bool, str]:
+    d = post / "work/voice"
+    d.mkdir(parents=True, exist_ok=True)
+    facts, out = d / f"{sid}.facts.md", d / f"{sid}.md"
+    facts.write_text(brief, encoding="utf-8")
+    set_aside(out, d)
+    r = subprocess.run(["samin-voice", "write", "x-post", "--engine", engine, "--facts", str(facts),
+                        "--caller", "carousel", "--out", str(out)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    (d / f"{sid}.log").write_text(r.stderr, encoding="utf-8")
+    if r.returncode or not out.is_file():
+        return False, (r.stderr.strip().splitlines() or ["no output"])[-1][:200]
+    return True, out.read_text(encoding="utf-8").strip()
+
+
+def paint(post: Path, sid: str, sec: dict, style: dict) -> tuple[bool, str]:
+    out, log = post / f"assets/scene-{sid}.png", post / "work/art"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    log.mkdir(parents=True, exist_ok=True)
+    prompt = " ".join([style["characters"], style[sec["kind"]], sec["scene"], style["always"]])
+    refs = [BRAND / r for r in style["references"][sec["kind"]]]
+    new = log / f"scene-{sid}.new.png"
+    cmd = ["gemini-api", "image", prompt, "--aspect-ratio", sec["ratio"], "--image-size", "1K",
+           "--output-mime-type", "image/png", "--out", str(new)]
+    for ref in refs:
+        cmd += ["-i", str(ref)]
+    err = ""
+    for attempt in range(2):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+            err = (r.stderr or r.stdout).strip()
+            if r.returncode == 0 and new.is_file():
+                set_aside(out, log)
+                shutil.move(str(new), out)
+                (log / f"scene-{sid}.json").write_text(json.dumps({
+                    "file": str(out.relative_to(post)), "sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "prompt": prompt,
+                    "ratio": sec["ratio"], "references": [str(p.relative_to(BRAND)) for p in refs],
+                    "made": datetime.datetime.now().isoformat(timespec="seconds")}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+                return True, str(out.relative_to(post))
+        except subprocess.TimeoutExpired:
+            err = "timed out after 180 s"
+        if re.search(r"\b(400|401|403)\b|invalid|safety|quota", err, re.I):
+            break  # trying the same thing again will not help
+        time.sleep(2)
+    return False, (err.splitlines() or ["no output"])[-1][:200]
+
+
+def draft(a) -> int:
+    post = Path(a.post_dir).resolve()
+    plan = read_plan(post)
+    style = json.loads((BRAND / "scene-style.json").read_text(encoding="utf-8"))
+    state_path = post / "work/draft.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
+    redo = {f"{int(r):02d}" if r.isdigit() else r for r in a.redo}
+    voice, art = {}, {}
+    for sid, sec in plan.items():
+        if "voice" in sec and not a.art_only:
+            h = digest(sec["voice"], a.engine)
+            if sid in redo or state.get(f"voice:{sid}") != h or not (post / f"work/voice/{sid}.md").is_file():
+                voice[sid] = h
+        if "scene" in sec and not a.voice_only:
+            h = digest(sec["scene"], sec["kind"], sec["ratio"])
+            if sid in redo or state.get(f"scene:{sid}") != h or not (post / f"assets/scene-{sid}.png").is_file():
+                art[sid] = h
+    if not voice and not art:
+        print("nothing changed in plan.md (use --redo 05 to do one again)")
+        return 0
+    t0, failed = time.time(), 0
+    pools = cf.ThreadPoolExecutor(VOICE_JOBS), cf.ThreadPoolExecutor(ART_JOBS)
+    jobs = {pools[0].submit(write_voice, post, s, plan[s]["voice"], a.engine): ("voice", s, h) for s, h in voice.items()}
+    jobs |= {pools[1].submit(paint, post, s, plan[s], style): ("scene", s, h) for s, h in art.items()}
+    done: dict[tuple, tuple] = {}
+    for f in cf.as_completed(jobs):
+        kind, sid, h = jobs[f]
+        ok, text = f.result()
+        done[kind, sid] = (ok, text, time.time() - t0)
+        if ok:
+            state[f"{kind}:{sid}"] = h
+        failed += not ok
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+    for (kind, sid), (ok, text, _) in sorted(done.items(), key=lambda kv: (kv[0][0] != "voice", kv[0][1])):
+        if kind == "voice":
+            print(f"[{sid}] {text if ok else 'FAILED: ' + text}\n")
+        else:
+            print(f"scene {sid}: {text if ok else 'FAILED: ' + text}")
+    if art:
+        pics = [post / f"assets/scene-{s}.png" for s, sec in plan.items() if "scene" in sec and (post / f"assets/scene-{s}.png").is_file()]
+        sheet = post / "work/art/sheet.jpg"
+        if pics and scene_sheet(pics, sheet):
+            print(f"all scenes on one sheet, in slide order: {sheet}")
+    for kind, n in (("voice", len(voice)), ("scene", len(art))):
+        if n:
+            print(f"{n} {'drafts' if kind == 'voice' else 'scenes'} in {max(t for (k, _), (_, _, t) in done.items() if k == kind):.0f}s")
+    return 1 if failed else 0
+
+
+def scene_sheet(pics: list[Path], dest: Path) -> bool:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return False
+    cols = min(4, len(pics))
+    rows = -(-len(pics) // cols)
+    chain = "".join(f"[{i}:v]scale=460:460:force_original_aspect_ratio=decrease,pad=476:476:(ow-iw)/2:(oh-ih)/2:0x8c8c8c[p{i}];" for i in range(len(pics)))
+    layout = "|".join(f"{(i % cols) * 476}_{(i // cols) * 476}" for i in range(len(pics)))
+    chain += "".join(f"[p{i}]" for i in range(len(pics)))
+    chain += f"xstack=inputs={len(pics)}:layout={layout}:fill=0x8c8c8c" if len(pics) > 1 else "null"
+    cmd = [ffmpeg, "-y", "-v", "error"]
+    for p in pics:
+        cmd += ["-i", str(p)]
+    return subprocess.run(cmd + ["-filter_complex", chain, "-frames:v", "1", "-q:v", "3", str(dest)]).returncode == 0 and rows > 0
+
+
+# ------------------------------------------------------------------ proof
+
+def fetch(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read()
+    except OSError as e:
+        raise SystemExit(f"could not fetch {url}: {e}")
+
+
+def xpost(a) -> int:
+    post = Path(a.post_dir).resolve()
+    m = re.search(r"(?:x|twitter)\.com/([^/]+)/status/(\d+)", a.url)
+    if not m:
+        raise SystemExit("give the link to one X post: https://x.com/<name>/status/<id>")
+    raw = fetch(f"https://api.fxtwitter.com/{m.group(1)}/status/{m.group(2)}")
+    tw = json.loads(raw)["tweet"]
+    proof = post / "assets/proof"
+    proof.mkdir(parents=True, exist_ok=True)
+    (proof / f"x-{tw['id']}.json").write_bytes(raw)
+    who = tw["author"]
+    avatar = proof / f"x-{who['screen_name'].lower()}.jpg"
+    avatar.write_bytes(fetch(re.sub(r"_(?:normal|bigger|mini)\.", "_400x400.", who["avatar_url"])))
+    for i, ph in enumerate((tw.get("media") or {}).get("photos") or [], 1):
+        (proof / f"x-{tw['id']}-{i}.jpg").write_bytes(fetch(ph["url"]))
+        print(f"picture: assets/proof/x-{tw['id']}-{i}.jpg ({ph.get('width')}x{ph.get('height')})")
+    when = datetime.datetime.fromtimestamp(tw["created_timestamp"]).strftime("%b %-d, %Y")
+    card = {"avatar": str(avatar.relative_to(post)), "name": who["name"], "handle": "@" + who["screen_name"], "posted": when,
+            "text": tw["text"], "stats": f"{tw['likes']:,} likes · {tw['views'] or 0:,} views",
+            "verified": bool((who.get("verification") or {}).get("verified"))}
+    print("for the slide's \"tweets\" (shorten text only by cutting, and keep it in quotation marks):")
+    print(json.dumps(card, ensure_ascii=False, indent=1))
+    return 0
+
+
+def shot(a) -> int:
+    post = Path(a.post_dir).resolve()
+    out = post / "assets/proof" / f"{a.name}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [shutil.which("node") or "node", str(HERE / "shot.mjs"), a.url, str(out), "--chrome", build_deck.chrome_path(), "--width", str(a.width)]
+    for flag, v in (("--css", a.css), ("--find", a.find), ("--height", a.height)):
+        if v:
+            cmd += [flag, str(v)]
+    if a.js:
+        cmd.append("--js")
+    return subprocess.run(cmd).returncode
+
+
+# ------------------------------------------------------------------ copy checks
+
+def plain(v) -> str:
+    return re.sub(r"\*+", "", str(v)).strip()
+
+
+def slide_text(s: dict) -> str:
+    """The words of one slide as a reader meets them. Other people's posts are left out: they are quoted, not written."""
+    f = s.get("fields", {})
+    if "line1" in f:
+        parts = [" ".join(plain(f[k]) for k in ("line1", "accent_line", "line3") if f.get(k)),
+                 " ".join(plain(f[k]) for k in ("sub", "sub2") if f.get(k))]
+    else:
+        parts = [" ".join(plain(f[k]) for k in ("head", "tail", "title") if f.get(k)),
+                 " ".join(plain(f[k]) for k in ("body", "detail") if f.get(k))]
+        parts += [plain(f[k]) for k in ("bubble", "tip") if f.get(k)]
+        if f.get("keyword"):
+            parts.append(f"Comment {plain(f['keyword'])} for the guide.")
+    # one sentence per line: on a slide each stands on its own, and the checks read a line as one idea
+    return "\n\n".join(line for p in parts if p for line in re.split(r"(?<=[.!?”])\s+(?=[A-Z0-9“$])", p))
+
+
+def check_copy(post: Path, deck: dict) -> list[str]:
+    """Every slide and the caption through the three voice checks. Returns the problems found."""
+    d = post / "work/voice"
+    d.mkdir(parents=True, exist_ok=True)
+    texts = {f"slide {i:02d}": slide_text(s) for i, s in enumerate(deck["slides"], 1)}
+    caption = (deck.get("caption") or "").strip()
+    problems = []
+    if caption:
+        texts["caption"] = caption
+    else:
+        problems.append('caption: deck.json has no "caption"')
+    known = [p.read_text(encoding="utf-8", errors="ignore") for p in
+             [post / "plan.md", post / "facts.md", *sorted((post / "assets/proof").glob("*.json"))] if p.is_file()]
+    context = re.sub(r"(?<=\d),(?=\d{3}\b)", "", "\n".join(known))  # the number check splits "19,250" on its comma
+    sys.path.insert(0, str(INKLING))
+    try:
+        gate = importlib.import_module("voice_gate_v5").voice_gate_v5
+    except ImportError:
+        gate = None
+        problems.append(f"voice_gate_v5 not found in {INKLING}: that check did not run")
+
+    def one(item):
+        name, text = item
+        path = d / f"final-{name.replace('slide ', '')}.txt"
+        path.write_text(text + "\n", encoding="utf-8")
+        found = []
+        for tool, cmd in (("samin-voice", ["samin-voice", "check", "x-post", str(path), "--json"]),
+                          ("inkling", ["inkling-tweet", "check", str(path), "--format", "x-post", "--json"])):
+            r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            try:
+                res = json.loads(r.stdout)
+            except ValueError:
+                found.append(f"{name}: {tool} check did not run: {(r.stderr or r.stdout).strip()[-160:]}")
+                continue
+            if not res.get("ok"):
+                why = res.get("errors") or res.get("violations") or res
+                found.append(f"{name}: {tool}: {json.dumps(why, ensure_ascii=False)[:300]}")
+        if gate:
+            score, bad = gate(text, context)
+            if score != 1 or bad:
+                found.append(f"{name}: voice_gate_v5: {json.dumps(bad, ensure_ascii=False, default=str)[:300]}")
+        return found
+
+    with cf.ThreadPoolExecutor(10) as pool:
+        for found in pool.map(one, texts.items()):
+            problems += found
+    last = deck["slides"][-1].get("fields", {})
+    keyword = plain(last.get("keyword", ""))
+    if not keyword:
+        problems.append("last slide: no keyword (it must be a news-cta or pp-agent-cta slide)")
+    elif caption and not re.search(rf"comment\s+{re.escape(keyword)}\b[^\n]*$", caption, re.I):
+        problems.append(f"caption: its last line should ask for the comment {keyword}")
+    return problems
+
+
+def write_copy_md(post: Path, deck: dict) -> None:
+    lines = [f"# {post.name}"]
+    for i, s in enumerate(deck["slides"], 1):
+        lines += [f"## Slide {i:02d}", slide_text(s)]
+        lines += [f"{t['name']} {t['handle']}: {t['text']}" for t in s.get("fields", {}).get("tweets", [])]
+    lines += ["## Caption", (deck.get("caption") or "").strip()]
+    (post / "copy.md").write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ------------------------------------------------------------------ render and ship
+
+def inputs_hash(post: Path) -> str:
+    h = hashlib.sha256()
+    for p in [post / "deck.json", post / "post.css", *sorted(p for p in (post / "assets").rglob("*") if p.is_file())]:
+        if p.is_file():
+            h.update(p.name.encode() + p.read_bytes())
+    return h.hexdigest()
+
+
+def load_deck(post: Path) -> dict:
+    try:
+        return json.loads((post / "deck.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SystemExit(f"no deck.json in {post}")
+    except ValueError as e:
+        raise SystemExit(f"deck.json is not valid JSON: {e}")
+
+
+def render_post(a) -> int:
+    post = Path(a.post_dir).resolve()
+    deck = load_deck(post)
+    write_copy_md(post, deck)
+    before = inputs_hash(post)
+    with cf.ThreadPoolExecutor(1) as pool:
+        copy = pool.submit(check_copy, post, deck)
+        code = render.main([str(post), "--stills", "--check", "--brand", str(a.brand or BRAND)])
+        problems = copy.result()
+    print("copy: " + ("all checks pass" if not problems else f"{len(problems)} problem(s)"))
+    for p in problems:
+        print("  " + p)
+    (post / "work").mkdir(exist_ok=True)
+    (post / "work/checks.json").write_text(json.dumps({"inputs": before, "layout_ok": code == 0, "copy_problems": problems}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return code or (4 if problems else 0)
+
+
+def ship(a) -> int:
+    post = Path(a.post_dir).resolve()
+    checks = post / "work/checks.json"
+    seen = json.loads(checks.read_text(encoding="utf-8")) if checks.is_file() else {}
+    if seen.get("inputs") != inputs_hash(post) or not seen.get("layout_ok") or seen.get("copy_problems"):
+        code = render_post(a)  # something changed since the last clean render
+        if code:
+            print("ship: not delivered, fix the problems above first", file=sys.stderr)
+            return code
+    deck = load_deck(post)
+    out = post / "out"
+    slides = [out / f"slide-{i:02d}.png" for i in range(1, len(deck["slides"]) + 1)]
+    files, seen_hash = {}, {}
+    for p in [*slides, out / "contact.jpg", out / "caption.txt"]:
+        if not p.is_file():
+            print(f"ship: missing {p}", file=sys.stderr)
+            return 1
+        data = p.read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        if p in slides:
+            size = (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
+            if list(size) != deck.get("size", [1080, 1350]):
+                print(f"ship: {p.name} is {size[0]}x{size[1]}", file=sys.stderr)
+                return 1
+            if sha in seen_hash:
+                print(f"ship: {p.name} is the same picture as {seen_hash[sha]}", file=sys.stderr)
+                return 1
+            seen_hash[sha] = p.name
+        files[p.name] = sha
+    for old in post.glob("slide-*.png"):
+        if old.name not in files:
+            set_aside(old, post / "work/older")
+    for name, sha in files.items():
+        shutil.copy2(out / name, post / name)
+        if hashlib.sha256((post / name).read_bytes()).hexdigest() != sha:
+            print(f"ship: {name} did not copy cleanly", file=sys.stderr)
+            return 1
+    first, last = deck["slides"][0]["fields"], deck["slides"][-1]["fields"]
+    art = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((post / "work/art").glob("scene-*.json"))]
+    (post / "qc.json").write_text(json.dumps({
+        "made": datetime.datetime.now().isoformat(timespec="seconds"), "slides": len(slides), "size": deck.get("size", [1080, 1350]),
+        "keyword": plain(last.get("keyword", "")), "layout": "no overflow, lint clean", "copy": "samin-voice, inkling and voice_gate_v5 pass on every slide and the caption",
+        "published": False, "sha256": files, "art": art}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"delivered: {post}")
+    print("cover: " + slide_text({"fields": first}).replace("\n\n", " / "))
+    print(f"slides: {len(slides)}   keyword: {plain(last.get('keyword', ''))}\ncaption:\n{(post / 'caption.txt').read_text(encoding='utf-8').strip()}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="draft | xpost | shot | render | ship")
+    p = sub.add_parser("draft", help="write the drafts and paint the scenes in plan.md")
+    p.add_argument("post_dir")
+    p.add_argument("--redo", nargs="*", default=[], metavar="ID", help="do these again although plan.md did not change")
+    p.add_argument("--voice-only", action="store_true")
+    p.add_argument("--art-only", action="store_true")
+    p.add_argument("--engine", default="tinker", help="samin-voice engine (default tinker, as the skill asks)")
+    p.set_defaults(run=draft)
+    p = sub.add_parser("xpost", help="fetch one X post for a news-post slide")
+    p.add_argument("post_dir")
+    p.add_argument("url")
+    p.set_defaults(run=xpost)
+    p = sub.add_parser("shot", help="photograph a web page into assets/proof/<name>.png")
+    p.add_argument("post_dir")
+    p.add_argument("url")
+    p.add_argument("name")
+    p.add_argument("--css", help="just this element")
+    p.add_argument("--find", help="just the smallest element that holds this text")
+    p.add_argument("--width", type=int, default=560, help="page width in CSS px (default 560: a phone-readable column)")
+    p.add_argument("--height", type=int, help="picture height when shooting the top of the page (default: width)")
+    p.add_argument("--js", action="store_true", help="let the page run scripts (off by default: no cookie banners)")
+    p.set_defaults(run=shot)
+    for name, fn, text in (("render", render_post, "build, check and take the slides"), ("ship", ship, "final checks and delivery")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("post_dir")
+        p.add_argument("--brand", help="brand folder (default: this skill's)")
+        p.set_defaults(run=fn)
+    a = ap.parse_args(argv)
+    try:
+        return a.run(a)
+    except build_deck.BuildError as e:
+        print(f"carousel: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

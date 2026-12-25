@@ -2,9 +2,12 @@
 """Render a post's slides with HyperFrames.
 
     python render.py <post_dir> [--stills | --video] [--only 3] [--brand <brand_dir>] [--no-build] [--check]
+                     [--engine fast|hyperframes]
 
 Builds <post>/build/ first (build_deck.py), then:
-  --stills  out/slide-01.png ... a snapshot of each slide near its end, at full size
+  --stills  out/slide-01.png ... a snapshot of each slide near its end, at full size. Taken in the same
+            browser pass as the overflow check (about 2 s). --engine hyperframes uses `hyperframes snapshot`
+            instead (about 10 s, same pixels).
   --video   out/slide-01.mp4 ... each slide's window rendered to H.264 (CRF 14, 30 fps)
   (neither: deck.json "output", default stills)
 Then out/contact.jpg (all slides in a grid) and out/caption.txt (the "## Caption" section of copy.md).
@@ -41,6 +44,20 @@ def json_from(text: str) -> dict:
     if i < 0:
         raise ValueError("no JSON in output")
     return json.loads(text[i:])
+
+
+def fast_stills(build: Path, slides: list[dict], out_dir: Path) -> tuple[list[Path], int]:
+    """Check and photograph every slide in one browser launch. Returns (pictures, overflow exit code)."""
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    code = build_deck.run_overflow(build, shots=out_dir)
+    if code not in (0, 3):
+        raise build_deck.BuildError(f"could not photograph the slides (exit {code})")
+    shots = [out_dir / f"slide-{s['n']:02d}.png" for s in slides]
+    missing = [p.name for p in shots if not p.is_file()]
+    if missing:
+        raise build_deck.BuildError(f"no picture for {', '.join(missing)}")
+    return shots, code
 
 
 def snapshot(build: Path, times: list[float], out_dir: Path) -> list[Path]:
@@ -128,6 +145,8 @@ def main(argv=None) -> int:
     ap.add_argument("--brand", help="brand folder (default: <post>/../../brand, else the starter layouts)")
     ap.add_argument("--no-build", action="store_true", help="use the existing build/ as is")
     ap.add_argument("--check", action="store_true", help="run lint + the overflow check before rendering")
+    ap.add_argument("--engine", choices=("fast", "hyperframes"), default="fast",
+                    help="how stills are taken: fast (default) or HyperFrames' own snapshot command")
     a = ap.parse_args(argv)
 
     post = Path(a.post_dir).resolve()
@@ -142,13 +161,29 @@ def main(argv=None) -> int:
             manifest = json.loads(mpath.read_text(encoding="utf-8"))
         else:
             manifest = build_deck.build(post, a.brand, a.only)
+        mode = "video" if a.video else "stills" if a.stills else manifest.get("output", "stills")
+        fast = mode == "stills" and a.engine == "fast"
+        shots: list[Path] = []
+        picked = [s for s in manifest["slides"] if a.only is None or s["n"] == a.only]
+        lint = build_deck.start_lint(build) if a.check else None
+        t_shots = time.time()
+        overflow = 0
+        if fast:
+            try:
+                shots, overflow = fast_stills(build, picked, build / ".snap")
+            except build_deck.BuildError as e:
+                print(f"render: {e}; using HyperFrames' snapshot instead", file=sys.stderr)
+                fast = False
         if a.check:
-            lint_errors = build_deck.run_lint(build)
-            if build_deck.run_overflow(build) or lint_errors:
+            if not fast:
+                overflow = build_deck.run_overflow(build)
+            lint_errors = build_deck.run_lint(build, lint)
+            if overflow or lint_errors:
                 print("render: --check found problems; fix them (or render without --check)", file=sys.stderr)
+                if shots:  # out/ keeps the last good set; look at these to see the problem
+                    print(f"  pictures of this version, not in out/: {build / '.snap'}", file=sys.stderr)
                 return 3
 
-        mode = "video" if a.video else "stills" if a.stills else manifest.get("output", "stills")
         if mode not in ("stills", "video"):
             raise build_deck.BuildError(f"deck.json output must be stills or video, got {mode!r}")
         slides = manifest["slides"]
@@ -163,13 +198,14 @@ def main(argv=None) -> int:
         written: list[Path] = []
 
         if mode == "stills":
-            t = time.time()
-            shots = snapshot(build, [s["still_at"] for s in slides], build / ".snap")
+            if not fast:
+                t_shots = time.time()
+                shots = snapshot(build, [s["still_at"] for s in slides], build / ".snap")
             for s, shot in zip(slides, shots):
                 dest = out / f"slide-{s['n']:02d}.png"
                 shutil.copy2(shot, dest)
                 written.append(dest)
-            print(f"stills: {len(written)} in {time.time() - t:.1f}s")
+            print(f"stills: {len(written)} in {time.time() - t_shots:.1f}s")
         else:
             for s in slides:
                 t = time.time()

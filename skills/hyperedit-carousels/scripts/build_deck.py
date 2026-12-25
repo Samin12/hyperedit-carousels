@@ -3,8 +3,8 @@
 
     python build_deck.py <post_dir> [--brand <brand_dir>] [--only 3] [--check]
 
-Reads <post>/deck.json and the brand's layouts/*.html, layouts/layouts.css,
-tokens.css and fonts/. Writes <post>/build/: index.html (one root composition,
+Reads <post>/deck.json and the brand's layouts/*.html, layouts/*.css (layouts.css
+first), tokens.css and fonts/. A <post>/post.css is added last, for this post only. Writes <post>/build/: index.html (one root composition,
 one section per slide), hyperframes.json, package.json, manifest.json, the
 post assets the slides use, the brand's fonts and tokens, and vendor/gsap.min.js.
 
@@ -128,7 +128,7 @@ class Fields:
             v = self._get(path)
         except KeyError:
             return False
-        return v is not None and v != "" and v != [] and v != {}
+        return v is not None and v is not False and v != "" and v != [] and v != {}
 
     def get(self, path: str, what: str):
         try:
@@ -305,6 +305,18 @@ class Slide:
     def render(self, layout_html: str, start: float, seconds: float, track: int) -> tuple[str, str | None]:
         s = re.sub(r"<!--.*?-->", "", layout_html, flags=re.S).strip()
         f = self.fields
+        # values the deck may leave out: data-defaults='{...}' on the layout's <section>, and the slide number
+        first = TAG_RE.match(s, 0)
+        defaults = _attr(first.group(3), "data-defaults") if first and not first.group(1) else None
+        if defaults:
+            try:
+                f.f = {**json.loads(defaults), **f.f}
+            except ValueError:
+                raise BuildError(f"layout '{self.layout}': data-defaults is not valid JSON: {defaults}")
+            f.used.update(json.loads(defaults))
+            s = f"<{first.group(2)}{_drop_attr(first.group(3), 'data-defaults')}>" + s[first.end():]
+        if "{{num}}" in s and "num" not in f.f:
+            f.f = {**f.f, "num": f"{self.n - 1:02d}"}
         s = self.apply_conditions(s, lambda k: None if k.startswith(".") else f.has(k))
         s = self.expand_lists(s)
 
@@ -543,6 +555,34 @@ RUNTIME_JS = r"""
 """
 
 
+COLOUR_TAGS = {b"cICP", b"cHRM", b"gAMA"}
+
+
+def copy_asset(src: Path, dest: Path) -> None:
+    """Copy a picture into the build. A PNG frame cut from a video carries BT.709 colour tags; Chrome
+    honours them and paints the photo about 9 levels darker than its own pixels. HyperFrames ignores
+    them, so drop them from the build's copy and both ways of taking the still agree."""
+    if src.suffix.lower() == ".png":
+        data = src.read_bytes()
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            parts, i, dropped = [data[:8]], 8, False
+            while i + 8 <= len(data):
+                n = int.from_bytes(data[i:i + 4], "big")
+                kind = data[i + 4:i + 8]
+                if kind == b"IDAT":  # tags only count before the pixels
+                    break
+                if kind in COLOUR_TAGS:
+                    dropped = True
+                else:
+                    parts.append(data[i:i + 12 + n])
+                i += 12 + n
+            if dropped:
+                dest.write_bytes(b"".join(parts) + data[i:])
+                shutil.copystat(src, dest)
+                return
+    shutil.copy2(src, dest)
+
+
 class Build:
     def __init__(self, post: Path, brand: Path, out: Path):
         self.post = post
@@ -578,7 +618,7 @@ class Build:
                 n += 1
         dest = self.out / dest_rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest)
+        copy_asset(src, dest)
         url = quote(dest_rel.as_posix())
         self.copied[src] = url
         return url
@@ -690,9 +730,12 @@ def build(post_dir, brand_dir=None, only=None, quiet=False) -> dict:
     total = len(picked) * seconds
     tokens_css = b.css_with_urls(brand / "tokens.css")
     layouts_css_path = layouts_dir / "layouts.css"
-    layouts_css = b.css_with_urls(layouts_css_path) if layouts_css_path.is_file() else ""
-    if not layouts_css:
+    if not layouts_css_path.is_file():
         warn(f"{layouts_css_path} is missing; slides get no layout styling")
+    sheets = sorted(layouts_dir.glob("*.css"), key=lambda c: (c.name != "layouts.css", c.name))
+    layouts_css = "\n".join(b.css_with_urls(c) for c in sheets)
+    if (post / "post.css").is_file():
+        layouts_css += "\n/* ---- this post only (post.css) ---- */\n" + (post / "post.css").read_text(encoding="utf-8")
     # keep plain copies next to index.html for people reading the build
     (out / "tokens.css").write_text(tokens_css, encoding="utf-8")
     (out / "layouts.css").write_text(layouts_css, encoding="utf-8")
@@ -759,14 +802,53 @@ def build(post_dir, brand_dir=None, only=None, quiet=False) -> dict:
 
 # ---------------------------------------------------------------- checks
 
+def installed_hyperframes() -> tuple[Path, str] | None:
+    """(folder, command file) of the pinned HyperFrames that npx has already installed, if any."""
+    version = HF_PKG.rsplit("@", 1)[1]
+    for pkg in sorted((Path.home() / ".npm/_npx").glob("*/node_modules/hyperframes/package.json")):
+        try:
+            meta = json.loads(pkg.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        entry = meta.get("bin")
+        entry = entry.get("hyperframes") if isinstance(entry, dict) else entry
+        if meta.get("version") == version and entry and (pkg.parent / entry).is_file():
+            return pkg.parent, entry
+    return None
+
+
 def npx_cmd() -> list[str]:
+    """How to run the pinned HyperFrames. npx spends about a second finding a package it already has,
+    so run its installed copy directly and fall back to npx (which installs it) when there is none."""
+    node, found = shutil.which("node"), installed_hyperframes()
+    if node and found:
+        return [node, str(found[0] / found[1])]
     exe = shutil.which("npx") or shutil.which("npx.cmd")
     if not exe:
         raise BuildError("npx not found: install Node.js 22+ (https://nodejs.org)")
     return [exe, "--yes", HF_PKG]
 
 
+CHROME_CACHE = Path.home() / ".cache" / "hyperedit-carousels" / f"chrome-{HF_PKG.replace('@', '-')}.txt"
+
+
 def chrome_path() -> str:
+    try:  # asking HyperFrames takes about a second; the answer only changes when Chrome is reinstalled
+        known = CHROME_CACHE.read_text(encoding="utf-8").strip()
+        if known and os.path.isfile(known):
+            return known
+    except OSError:
+        pass
+    found = _ask_chrome_path()
+    try:
+        CHROME_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        CHROME_CACHE.write_text(found + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return found
+
+
+def _ask_chrome_path() -> str:
     for sub in ("path", "ensure"):
         r = subprocess.run(npx_cmd() + ["browser", sub], capture_output=True, text=True, encoding="utf-8", errors="replace")
         for line in reversed((r.stdout + "\n" + r.stderr).splitlines()):
@@ -776,14 +858,19 @@ def chrome_path() -> str:
     raise BuildError("could not find HyperFrames' Chrome (try: npx --yes hyperframes@0.9.13 browser ensure)")
 
 
-def run_lint(build_dir: Path) -> int:
-    r = subprocess.run(npx_cmd() + ["lint", str(build_dir), "--json"], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+def start_lint(build_dir: Path) -> subprocess.Popen:
+    return subprocess.Popen(npx_cmd() + ["lint", str(build_dir), "--json"], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+
+
+def run_lint(build_dir: Path, started: subprocess.Popen | None = None) -> int:
+    """Lint the build. Pass a `start_lint` process to collect one that ran beside something else."""
+    out, err = (started or start_lint(build_dir)).communicate()
     try:
-        data = json.loads(r.stdout[r.stdout.index("{"):])
+        data = json.loads(out[out.index("{"):])
     except (ValueError, json.JSONDecodeError):
         print("lint: could not read HyperFrames lint output")
-        print(r.stdout[-2000:], r.stderr[-2000:])
+        print(out[-2000:], err[-2000:])
         return 1
     findings = data.get("findings") or data.get("issues") or []
     # one root composition with a section per slide is the Editor's design; this Studio-timeline hint does not apply
@@ -796,14 +883,22 @@ def run_lint(build_dir: Path) -> int:
     return len(errs)
 
 
-def run_overflow(build_dir: Path) -> int:
+def run_overflow(build_dir: Path, shots: Path | None = None) -> int:
+    """Check every slide's end state. With `shots`, also save slide-NN.png there from the same page."""
     node = shutil.which("node")
     if not node:
         raise BuildError("node not found: install Node.js 22+")
     script = HERE / "overflow_check.mjs"
-    r = subprocess.run([node, str(script), str(build_dir / "index.html"), "--chrome", chrome_path(),
-                        "--json-out", str(build_dir / "overflow.json")])
-    return r.returncode
+    cmd = [node, str(script), str(build_dir / "index.html"), "--chrome", chrome_path(),
+           "--json-out", str(build_dir / "overflow.json")]
+    if shots:
+        found = installed_hyperframes()
+        fonts = sorted((found[0] / "dist").glob("deterministicFonts-*.js")) if found else []
+        if not fonts:
+            raise BuildError(f"{HF_PKG} is not installed yet")
+        cmd += ["--shots", str(shots), "--fonts", str(fonts[0])]
+    sys.stdout.flush()
+    return subprocess.run(cmd).returncode
 
 
 def main(argv=None) -> int:
@@ -817,8 +912,9 @@ def main(argv=None) -> int:
         build(a.post_dir, a.brand, a.only)
         if a.check:
             bdir = Path(a.post_dir).resolve() / "build"
-            lint_errors = run_lint(bdir)
+            lint = start_lint(bdir)
             overflow = run_overflow(bdir)
+            lint_errors = run_lint(bdir, lint)
             if lint_errors or overflow:
                 return 3
     except BuildError as e:
