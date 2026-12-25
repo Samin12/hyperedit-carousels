@@ -526,7 +526,7 @@ class Build(Base):
 
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("ffmpeg"), "needs node and ffmpeg")
-class Render(Build):
+class Render(Base):
     SCENE = {"label": "L", "head": "Two words", "tail": "*here.*", "body": "One short line.", "detail": "And another.", "mascot": "assets/a.png", "tip": "A tip."}
 
     def test_check_failure_keeps_the_last_good_set(self):
@@ -556,6 +556,26 @@ class Render(Build):
             self.assertEqual(code, 0, out)
         for name in ("slide-01.png", "slide-02.png", "contact.jpg", "caption.txt", "qc.json"):
             self.assertTrue((self.post / name).is_file(), name)
+
+    def test_an_error_page_is_no_proof(self):
+        class Page(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(404 if self.path == "/gone" else 200)
+                self.end_headers()
+                self.wfile.write(b"<h1>Hello</h1>")
+            def log_message(self, *a):
+                pass
+        server = HTTPServer(("127.0.0.1", 0), Page)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for page, code in (("there", 0), ("gone", 1)):
+            pic = self.tmp / f"{page}.png"
+            r = subprocess.run(["node", str(ROOT / "scripts/shot.mjs"), f"http://127.0.0.1:{server.server_port}/{page}", str(pic), "--chrome", build_deck.chrome_path()],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, code, r.stderr)
+            self.assertTrue(pic.is_file(), "the picture is kept for a look")
+        self.assertIn("the page answered 404", r.stderr)
 
     def test_a_post_made_by_hand_keeps_its_layouts_and_its_copy(self):
         self.stand_ins()

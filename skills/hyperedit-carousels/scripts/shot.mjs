@@ -87,6 +87,7 @@ try {
   const clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height: Math.min(box.height + pad * 2, 2400), scale: 1 };
   const { data } = await S("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip });
   writeFileSync(out, Buffer.from(data, "base64"));
+  if (status >= 400) await finish(1, `shot: the page answered ${status}, so this is probably its error page and no proof; look at ${out} and try another address`);
   const page = await run(() => ({ title: document.title, address: location.href }));
   await finish(0, JSON.stringify({ file: out, status, ...page, pixels: [Math.round(clip.width * 3), Math.round(clip.height * 3)], text: box.text }));
 } catch (e) {
