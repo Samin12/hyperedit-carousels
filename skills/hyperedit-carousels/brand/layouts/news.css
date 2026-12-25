@@ -13,7 +13,9 @@
 .l-news-cover .nc-title { display: flex; flex-direction: column; font-family: var(--font-head); font-weight: 700; letter-spacing: -.037em; }
 .l-news-cover .nc-title > span { display: block; width: 100%; white-space: nowrap; font-size: 120px; line-height: 1.045; }
 .l-news-cover .nc-title > .nc-accent { font-size: 146px; line-height: 1.03; color: #e58562; }
-.l-news-cover .nc-line { display: block; flex: none; margin: 12px 0 0 4px; }
+.l-news-cover .nc-title > .nc-last { position: relative; align-self: flex-start; width: auto; max-width: 100%; padding-bottom: 46px; } /* as wide as its words, so the underline is too */
+.l-news-cover .nc-last > span { display: block; }
+.l-news-cover .nc-line { position: absolute; left: 0; bottom: 0; width: 100%; height: 34px; }
 .l-news-cover .nc-cue { display: flex; align-items: flex-start; gap: 12px; margin-top: 20px; }
 .l-news-cover .nc-cue p { font-size: 43px; font-weight: 670; line-height: 1.16; letter-spacing: -.02em; color: #fff; transform: rotate(-1.6deg); transform-origin: left center; text-shadow: 0 3px 14px #07080c, 0 0 5px #07080c; }
 .l-news-cover .nc-cue p > span { display: block; white-space: nowrap; }
