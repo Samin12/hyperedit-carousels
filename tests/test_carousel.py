@@ -1,0 +1,220 @@
+"""Checks for the carousel engine. Services are replaced by stand-in commands, so nothing is called or spent.
+
+    python3 -m unittest discover tests            (needs Node 22+, ffmpeg and HyperFrames' Chrome for the render tests)
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "skills/hyperedit-carousels"
+sys.path.insert(0, str(ROOT / "scripts"))
+import build_deck  # noqa: E402
+import carousel  # noqa: E402
+import render  # noqa: E402
+
+STAND_IN = """#!/bin/sh
+# stand-in for %(name)s: notes the call, waits for $TOGETHER calls to be running, writes the file it is asked for
+echo "%(name)s $*" > "$CALLS/%(name)s.$$"
+n=0
+while [ "$(ls "$CALLS" | wc -l)" -lt "${TOGETHER:-0}" ]; do
+  n=$((n+1)); [ $n -gt 600 ] && echo "still alone after a minute" >&2 && exit 1
+  sleep 0.1
+done
+[ -n "$FAIL" ] && case "$*" in *"$FAIL"*) echo "$FAIL_WITH" >&2; exit 1;; esac
+while [ $# -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done
+[ -n "$out" ] && cp "%(give)s" "$out"
+%(say)s
+"""
+
+
+def png(path, w=64, h=80, rgb=(200, 80, 40), tags=()):
+    raw = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + b"".join(chunk(k, d) for k, d in tags) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return path
+
+
+def quiet(fn, *a):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = fn(*a)
+    return code, out.getvalue() + err.getvalue()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="carousel test "))  # a space in the path on purpose
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.post = self.tmp / "post"
+        self.post.mkdir()
+        self.env = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(self.env)))
+
+    def stand_ins(self):
+        bin_ = self.tmp / "bin"
+        bin_.mkdir()
+        (self.tmp / "calls").mkdir()
+        (self.tmp / "src").mkdir()  # inkling-tweet keeps this check in src/, next to its bin/
+        (self.tmp / "src/voice_gate_v5.py").write_text("def voice_gate_v5(text, context):\n    return 1, []\n")
+        (self.tmp / "draft.txt").write_text("A draft.\n")
+        ok = """echo '{"ok": true, "errors": []}'"""
+        for name, give, say in (("samin-voice", self.tmp / "draft.txt", ok), ("inkling-tweet", self.tmp / "draft.txt", ok),
+                                ("gemini-api", png(self.tmp / "art.png"), "echo wrote")):
+            f = bin_ / name
+            f.write_text(STAND_IN % dict(name=name, give=give, say=say))
+            f.chmod(0o755)
+        os.environ.update(PATH=f"{bin_}:{os.environ['PATH']}", CALLS=str(self.tmp / "calls"))
+
+    def calls(self, word=""):
+        return [f for f in (self.tmp / "calls").glob("*") if word in f.name]
+
+
+class Plan(Base):
+    def test_reads_sections_and_defaults(self):
+        (self.post / "plan.md").write_text("# KEY\n\n## 1\nvoice: Three lines.\n- a fact\n- another\nscene: A city\nat night.\n"
+                                           "## Slide 2\nscene: A couch.\n## 03\nscene full 1:1: A vault.\n## caption\nvoice: Short.\n- a fact\n")
+        plan = carousel.read_plan(self.post)
+        self.assertEqual(list(plan), ["01", "02", "03", "caption"])
+        self.assertEqual(plan["01"]["voice"], "task: Three lines.\n- a fact\n- another\n")
+        self.assertEqual((plan["01"]["kind"], plan["01"]["ratio"], plan["01"]["scene"]), ("cover", "4:5", "A city at night."))
+        self.assertEqual((plan["02"]["kind"], plan["02"]["ratio"]), ("cut", "16:9"))
+        self.assertEqual((plan["03"]["kind"], plan["03"]["ratio"]), ("full", "1:1"))
+
+    def test_slide_text_leaves_other_peoples_posts_out(self):
+        text = carousel.slide_text({"fields": {"head": "The *bill?*", "tail": "$30.", "body": "One. Two.", "tweets": [{"text": "not mine"}], "keyword": "KEY"}})
+        self.assertEqual(text, "The bill?\n\n$30.\n\nOne.\n\nTwo.\n\nComment KEY for the guide.")
+
+
+class Draft(Base):
+    PLAN = "## 01\nvoice: Cover.\n- f\nscene cover: A.\n## 02\nvoice: Two.\n- f\nscene cut: B.\n## 03\nvoice: Three.\n- f\nscene full: C.\n## caption\nvoice: Cap.\n- f\n"
+
+    def draft(self, *args):
+        return quiet(carousel.main, ["draft", str(self.post), *args])
+
+    def test_runs_side_by_side_then_only_what_changed(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        os.environ["TOGETHER"] = "7"  # every stand-in waits until all seven have started
+        self.assertEqual(self.draft()[0], 0)
+        del os.environ["TOGETHER"]
+        self.assertEqual(len(self.calls()), 7)
+        self.assertIn("nothing changed", self.draft()[1])
+        self.assertEqual(len(self.calls()), 7)
+        (self.post / "plan.md").write_text(self.PLAN.replace("scene cut: B.", "scene cut: B, but at night."))
+        self.assertEqual(self.draft()[0], 0)
+        self.assertEqual(len(self.calls()), 8)
+        self.assertTrue((self.post / "work/art/scene-02.v1.png").is_file(), "the version before is kept")
+        self.draft("--redo", "caption")
+        self.assertEqual(len(self.calls("samin-voice")), 5)
+        self.assertTrue((self.post / "work/voice/caption.v1.md").is_file())
+
+    def test_a_failure_is_reported_and_tried_again_next_time(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        os.environ.update(FAIL=" C. ", FAIL_WITH="HTTP 503 overloaded")
+        code, out = self.draft("--art-only")
+        self.assertEqual(code, 1)
+        self.assertIn("scene 03: FAILED: HTTP 503", out)
+        self.assertEqual(len(self.calls("gemini-api")), 4, "one retry for the scene that failed")
+        os.environ["FAIL"] = ""
+        self.assertEqual(self.draft("--art-only")[0], 0)
+        self.assertEqual(len(self.calls("gemini-api")), 5, "only the failed scene runs again")
+
+    def test_a_refused_key_is_not_retried(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text("## 01\nscene cover: A.\n")
+        os.environ.update(FAIL="A.", FAIL_WITH="HTTP 403 forbidden")
+        self.assertEqual(self.draft()[0], 1)
+        self.assertEqual(len(self.calls()), 1)
+
+
+class Build(Base):
+    def test_colour_tags_go_and_pixels_stay(self):
+        src = png(self.tmp / "tagged.png", tags=[(b"cICP", b"\x01\x01\x00\x01"), (b"gAMA", struct.pack(">I", 51020)), (b"pHYs", b"\0" * 9)])
+        build_deck.copy_asset(src, self.tmp / "copy.png")
+        a, b = src.read_bytes(), (self.tmp / "copy.png").read_bytes()
+        self.assertNotIn(b"cICP", b)
+        self.assertNotIn(b"gAMA", b)
+        self.assertIn(b"pHYs", b)
+        self.assertEqual(a[a.index(b"IDAT"):], b[b.index(b"IDAT"):])
+
+    def deck(self, slides, **more):
+        png(self.post / "assets/a.png", 160, 90)
+        (self.post / "deck.json").write_text(json.dumps({"slides": slides, **more}))
+
+    def test_every_news_layout_builds_from_its_required_fields(self):
+        text = {"label": "L", "head": "Head", "body": "Body"}
+        self.deck([{"layout": "news-cover", "fields": {"bg": "assets/a.png", "line1": "A", "accent_line": "B", "line3": "C"}},
+                   {"layout": "news-scene", "fields": {**text, "mascot": "assets/a.png", "framed": True, "focus": "50% 12%"}},
+                   {"layout": "news-proof", "fields": {**text, "mascot": "assets/a.png", "preview": "assets/a.png"}},
+                   {"layout": "news-proof", "fields": {**text, "mascot": "assets/a.png", "wide": True, "numbers": [{"value": "9", "unit": "u"}]}},
+                   {"layout": "news-post", "fields": {**text, "mascot": "assets/a.png", "framed": True, "tweets": [
+                       {"avatar": "assets/a.png", "name": "N", "handle": "@n", "posted": "Dec 1", "text": "T", "stats": "1 like"}]}},
+                   {"layout": "news-cta", "fields": {**text, "keyword": "KEY"}}])
+        quiet(build_deck.build, self.post, ROOT / "brand")
+        page = (self.post / "build/index.html").read_text()
+        self.assertIn("<b>05</b>", page, "slides number themselves")
+        self.assertIn("pal-signs.png", page, "the closing slide brings its own character")
+        self.assertIn("object-position:50% 12%", page)
+        self.assertNotIn("{{", page)
+        self.assertNotIn("data-defaults", page)
+
+    def test_a_brand_folder_without_mascots_or_news_layouts_still_works(self):
+        brand = self.tmp / "brand"
+        (brand / "layouts").mkdir(parents=True)
+        shutil.copy2(ROOT / "brand/tokens.css", brand)
+        shutil.copytree(ROOT / "brand/fonts", brand / "fonts")
+        shutil.copy2(ROOT / "brand/layouts/layouts.css", brand / "layouts")
+        self.deck([{"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}])
+        quiet(build_deck.build, self.post, brand)
+        self.assertIn(".l-news", (self.post / "build/index.html").read_text())
+
+    def test_false_means_absent(self):
+        f = build_deck.Fields({"framed": False, "zero": 0, "yes": True}, "x")
+        self.assertEqual([f.has(k) for k in ("framed", "zero", "yes")], [False, True, True])
+
+
+@unittest.skipUnless(shutil.which("node") and shutil.which("ffmpeg"), "needs node and ffmpeg")
+class Render(Build):
+    SCENE = {"label": "L", "head": "Two words", "tail": "*here.*", "body": "One short line.", "detail": "And another.", "mascot": "assets/a.png", "tip": "A tip."}
+
+    def test_check_failure_keeps_the_last_good_set(self):
+        self.deck([{"layout": "news-scene", "fields": self.SCENE}, {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}])
+        args = [str(self.post), "--stills", "--check", "--brand", str(ROOT / "brand")]
+        self.assertEqual(quiet(render.main, args)[0], 0)
+        good = (self.post / "out/slide-01.png").read_bytes()
+        self.assertEqual(struct.unpack(">II", good[16:24]), (1080, 1350))
+        self.deck([{"layout": "news-scene", "fields": {**self.SCENE, "tip": "word " * 200}}, {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}])
+        self.assertEqual(quiet(render.main, args)[0], 3)
+        self.assertEqual((self.post / "out/slide-01.png").read_bytes(), good)
+        self.assertTrue((self.post / "build/.snap/slide-01.png").is_file(), "the failing version can be looked at")
+        self.assertNotEqual((self.post / "build/.snap/slide-01.png").read_bytes(), good)
+
+    def test_ship_refuses_problems_then_delivers(self):
+        self.stand_ins()
+        cta = {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}
+        self.deck([{"layout": "news-scene", "fields": self.SCENE}, cta], caption="Short.\n\nFollow me.")
+        code, out = quiet(carousel.main, ["ship", str(self.post)])
+        self.assertNotEqual(code, 0)
+        self.assertIn("should ask for the comment KEY", out)
+        self.assertFalse((self.post / "slide-01.png").exists())
+        self.deck([{"layout": "news-scene", "fields": self.SCENE}, cta], caption="Short.\n\nComment KEY for the guide.")
+        code, out = quiet(carousel.main, ["ship", str(self.post)])
+        self.assertEqual(code, 0, out)
+        for name in ("slide-01.png", "slide-02.png", "contact.jpg", "caption.txt", "qc.json"):
+            self.assertTrue((self.post / name).is_file(), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

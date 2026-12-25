@@ -1,5 +1,5 @@
 {
-  "about": "Added to every scene in plan.md by carousel.py draft. Collected from the prompts behind the December 2026 carousels, so an agent only describes what happens in the picture.",
+  "about": "Added to every scene in plan.md by carousel.py draft, so plan.md only has to say what happens in the picture.",
   "references": {
     "cover": ["mascots/duo-point.png", "mascots/cover-night-room.jpg"],
     "cut": ["mascots/duo-point.png"],

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The carousel steps that used to be typed out again in every post folder.
+"""Everything a carousel needs besides the ideas: drafts, scenes, proof, layout, checks and delivery.
 
     carousel.py draft  <post_dir>              write every draft and paint every scene in plan.md, all at once
     carousel.py xpost  <post_dir> <url>        fetch an X post: author, avatar, counts, ready for a news-post slide
@@ -57,7 +57,6 @@ import build_deck  # noqa: E402
 import render  # noqa: E402
 
 BRAND = HERE.parent / "brand"
-INKLING = Path.home() / "SaminOS/Projects/inkling-tweet/src"
 SCENE_RATIO = {"cover": "4:5", "cut": "16:9", "full": "16:9"}
 VOICE_JOBS, ART_JOBS = 10, 8  # these wait on a service, so run them side by side
 
@@ -309,12 +308,14 @@ def check_copy(post: Path, deck: dict) -> list[str]:
     known = [p.read_text(encoding="utf-8", errors="ignore") for p in
              [post / "plan.md", post / "facts.md", *sorted((post / "assets/proof").glob("*.json"))] if p.is_file()]
     context = re.sub(r"(?<=\d),(?=\d{3}\b)", "", "\n".join(known))  # the number check splits "19,250" on its comma
-    sys.path.insert(0, str(INKLING))
+    tool = shutil.which("inkling-tweet")
+    if tool:  # voice_gate_v5 is a module of that tool, not a command
+        sys.path.insert(0, str(Path(tool).resolve().parents[1] / "src"))
     try:
         gate = importlib.import_module("voice_gate_v5").voice_gate_v5
     except ImportError:
         gate = None
-        problems.append(f"voice_gate_v5 not found in {INKLING}: that check did not run")
+        problems.append("voice_gate_v5: not found beside inkling-tweet, so that check did not run")
 
     def one(item):
         name, text = item

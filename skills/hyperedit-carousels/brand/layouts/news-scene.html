@@ -1,13 +1,14 @@
 <!-- news-scene: one idea, one picture. The picture sits cut out on the paper (art on white), or in a frame.
      fields: label, head, tail? (*word* gets the clay block), body, detail? (second line; leave out and body wraps
-     itself to two lines), mascot (the scene picture), framed? true for a full-bleed scene, bubble?,
+     itself to two lines), mascot (the scene picture), framed? true for a full-bleed scene,
+     focus? "50% 12%" (what to keep when a framed scene is cropped: across, down), bubble?,
      bubble_at? left|center|right (above who is speaking), tip?, num? (filled in from the slide order) -->
-<section class="slide l-news paper" data-defaults='{"bubble_at":"center"}'>
+<section class="slide l-news paper" data-defaults='{"bubble_at":"left","focus":"50% 50%"}'>
   <header class="n-top" data-anim="fade" data-at="0.05"><span class="n-chip"><b>{{num}}</b><span>{{label}}</span></span></header>
   <h2 class="n-title" data-anim="rise" data-at="0.14"><span data-fit="1" data-fit-min="70">{{head}}</span><span data-if="tail" data-fit="1" data-fit-min="70">{{tail}}</span></h2>
   <p class="n-body n-lines" data-if="detail" data-anim="rise" data-at="0.25"><span data-fit="1" data-fit-min="34">{{body}}</span><span data-fit="1" data-fit-min="34">{{detail}}</span></p>
   <p class="n-body" data-if-not="detail" data-fit="2" data-fit-min="34" data-anim="rise" data-at="0.25">{{body}}</p>
-  <div class="n-stage"><div class="n-bubble n-{{bubble_at}}" data-if="bubble" data-anim="pop" data-at="0.52"><span>{{bubble}}</span></div><figure class="n-art n-framed" data-if="framed" data-anim="pop" data-at="0.4"><img src="{{img:mascot}}" alt=""></figure><figure class="n-art n-cut" data-if-not="framed" data-anim="pop" data-at="0.4"><img src="{{img:mascot}}" alt=""></figure></div>
+  <div class="n-stage"><div class="n-bubble n-{{bubble_at}}" data-if="bubble" data-anim="pop" data-at="0.52"><span>{{bubble}}</span></div><figure class="n-art n-framed" data-if="framed" data-anim="pop" data-at="0.4"><img src="{{img:mascot}}" alt="" style="object-position:{{focus}}"></figure><figure class="n-art n-cut" data-if-not="framed" data-anim="pop" data-at="0.4"><img src="{{img:mascot}}" alt=""></figure></div>
   <footer class="n-tip" data-if="tip" data-anim="fade" data-at="0.78"><span class="n-star" data-decor>&#10035;</span><span class="n-tip-text" data-fit="2" data-fit-min="29">{{tip}}</span></footer>
   <div class="ig-bar" data-decor><span class="ig-left"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg><span data-if="handle">{{handle}}</span><span data-if-not="handle">@samin_yasar12</span></span><span class="ig-right"><em>save for later</em><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1v16.5l-7-4.4-7 4.4V4.5a1 1 0 0 1 1-1z"/></svg></span></div>
   <div class="edge-nav" data-decor aria-hidden="true"><span>&#8250;</span></div>
