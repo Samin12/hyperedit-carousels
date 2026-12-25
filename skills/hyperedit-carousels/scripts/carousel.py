@@ -400,8 +400,9 @@ def check_copy(post: Path, deck: dict) -> list[str]:
                 found.append(f"{name}: {tool}: {json.dumps(why, ensure_ascii=False)[:300]}")
         if gate:
             score, bad = gate(text, context)
-            # a label is no sentence, so of all the rules only the one about figures nobody gave applies to it
-            made_up = [b for b in gate(labels.get(name, ""), context)[1] if re.match(r"invented_(num|pct|dollar|multiplier)", str(b))]
+            # a label is no sentence, so of all the rules only the one about figures nobody gave applies; "Tip 3" is a place, not a figure
+            label = re.sub(r"\b(tip|step|part|rule|level|round|reason) \d+", r"\1", labels.get(name, ""), flags=re.I)
+            made_up = [b for b in gate(label, context)[1] if re.match(r"invented_(num|pct|dollar|multiplier)", str(b))]
             if score != 1 or bad or made_up:
                 bad = [*bad, *made_up]
                 found.append(f"{name}: voice_gate_v5: {json.dumps(bad, ensure_ascii=False, default=str)[:300]}")

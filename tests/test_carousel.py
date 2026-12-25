@@ -143,7 +143,7 @@ class CopyChecks(Base):
             return (0 if bad else 1), bad
         (self.post / "facts.md").write_text("The survey ran Dec 17-19. 73% of adults said yes.")
         body = "A sentence long enough for the gate to be happy with it."
-        slides = [{"layout": "news-proof", "fields": {"num": "04", "label": "Survey", "head": "Most said yes.", "body": body, "preview_label": "Dec 17–19",
+        slides = [{"layout": "news-proof", "fields": {"num": "04", "label": "Tip 5 · Survey", "head": "Most said yes.", "body": body, "preview_label": "Dec 17–19",
                                                       "numbers": [{"value": "73%", "unit": "of adults"}]}},
                   {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": body, "keyword": "KEY"}}]
         deck = {"caption": body + "\n\nComment KEY for the guide.", "slides": slides}
