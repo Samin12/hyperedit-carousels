@@ -327,11 +327,13 @@ def check_copy(post: Path, deck: dict) -> list[str]:
             r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
             try:
                 res = json.loads(r.stdout)
-            except ValueError:
-                found.append(f"{name}: {tool} check did not run: {(r.stderr or r.stdout).strip()[-160:]}")
-                continue
-            if not res.get("ok"):
-                why = res.get("errors") or res.get("violations") or res
+                why = res.get("errors") or res.get("violations")
+                finished = r.returncode == 0 if res["ok"] is True else bool(why)
+            except (ValueError, KeyError, AttributeError):
+                finished = False
+            if not finished:
+                found.append(f"{name}: {tool} check did not finish (exit {r.returncode}), run render again: {(r.stderr or r.stdout).strip()[-160:]}")
+            elif res["ok"] is not True:
                 found.append(f"{name}: {tool}: {json.dumps(why, ensure_ascii=False)[:300]}")
         if gate:
             score, bad = gate(text, context)

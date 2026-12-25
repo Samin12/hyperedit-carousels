@@ -96,6 +96,23 @@ class Plan(Base):
         self.assertEqual(text, "The bill?\n\n$30.\n\nOne.\n\nTwo.\n\nComment KEY for the guide.")
 
 
+class CopyChecks(Base):
+    DECK = {"caption": "Hi.\n\nComment KEY for the guide.", "slides": [{"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}]}
+
+    def test_a_check_that_did_not_finish_is_a_problem(self):
+        self.stand_ins()
+        tool = self.tmp / "bin/samin-voice"
+        self.assertEqual(carousel.check_copy(self.post, self.DECK), [])
+        for say in ("echo '{\"ok\": true}'; echo boom >&2; exit 9", "echo '[]'; echo boom >&2", "echo '{}'; echo boom >&2", "echo '{\"ok\": false}'; echo boom >&2; exit 1", "echo boom >&2; exit 1"):
+            tool.write_text("#!/bin/sh\n" + say + "\n")
+            found = carousel.check_copy(self.post, self.DECK)
+            self.assertEqual(len(found), 2, say)
+            self.assertIn("slide 01: samin-voice check did not finish", found[0])
+            self.assertIn("boom", found[0])
+        tool.write_text("""#!/bin/sh\necho '{"ok": false, "errors": ["a dash"]}'\nexit 1\n""")
+        self.assertEqual(carousel.check_copy(self.post, self.DECK)[0], 'slide 01: samin-voice: ["a dash"]')
+
+
 class Draft(Base):
     PLAN = "## 01\nvoice: Cover.\n- f\nscene cover: A.\n## 02\nvoice: Two.\n- f\nscene cut: B.\n## 03\nvoice: Three.\n- f\nscene full: C.\n## caption\nvoice: Cap.\n- f\n"
 
@@ -179,6 +196,28 @@ class Build(Base):
         self.deck([{"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}])
         quiet(build_deck.build, self.post, brand)
         self.assertIn(".l-news", (self.post / "build/index.html").read_text())
+
+    def lint(self, exit_code, out, err=""):
+        class Done:
+            returncode = exit_code
+            def communicate(self):
+                return out, err
+        return quiet(build_deck.run_lint, self.post, Done())
+
+    def test_a_lint_that_did_not_finish_is_not_a_clean_one(self):
+        def said(*found, **more):
+            return json.dumps({"ok": not found, "findings": [{"severity": s, "code": c, "message": "M"} for s, c in found], **more})
+        for code, out, err in ((1, said(error={"message": "No composition found"}), ""), (1, '{"error": "failed"}', ""), (0, "{}", ""),
+                               (0, '{"findings": "none"}', ""), (0, "[]", ""), (-9, said(), "killed"), (1, said(), "out of memory"), (7, said(("error", "x")), "")):
+            n, text = self.lint(code, out, err)
+            self.assertEqual(n, 1, (code, out))
+            self.assertIn("did not finish", text)
+            self.assertIn(err, text)
+        self.assertEqual(self.lint(0, "a banner\n" + said(("warning", "x")))[0], 0)
+        self.assertEqual(self.lint(1, said(("error", "x"), ("error", "y")))[0], 2)
+        hint = next(iter(build_deck.LINT_IGNORE))
+        self.assertEqual(self.lint(0, said(("warning", hint))), (0, "lint: 0 error(s), 0 warning(s)\n"))
+        self.assertEqual(self.lint(1, said(("error", hint)))[0], 0, "the Studio hint never counts, however it is graded")
 
     def test_false_means_absent(self):
         f = build_deck.Fields({"framed": False, "zero": 0, "yes": True}, "x")

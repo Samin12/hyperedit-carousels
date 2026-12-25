@@ -870,14 +870,18 @@ def start_lint(build_dir: Path) -> subprocess.Popen:
 
 def run_lint(build_dir: Path, started: subprocess.Popen | None = None) -> int:
     """Lint the build. Pass a `start_lint` process to collect one that ran beside something else."""
-    out, err = (started or start_lint(build_dir)).communicate()
+    proc = started or start_lint(build_dir)
+    out, err = proc.communicate()
     try:
         data = json.loads(out[out.index("{"):])
-    except (ValueError, json.JSONDecodeError):
-        print("lint: could not read HyperFrames lint output")
+        findings = data["findings"]
+        failed = data.get("error") or proc.returncode != int(any(f["severity"] == "error" for f in findings))
+    except (ValueError, KeyError, TypeError):
+        failed = True
+    if failed:  # it exits 0 when clean and 1 when it lists errors; anything else means it did not lint the page
+        print(f"lint: HyperFrames lint did not finish (exit {proc.returncode}), so the layout is not checked; run it again. It said:")
         print(out[-2000:], err[-2000:])
         return 1
-    findings = data.get("findings") or data.get("issues") or []
     # one root composition with a section per slide is the Editor's design; this Studio-timeline hint does not apply
     findings = [f for f in findings if f.get("code") not in LINT_IGNORE]
     errs = [f for f in findings if str(f.get("severity", "")).lower() == "error"]
@@ -903,7 +907,10 @@ def run_overflow(build_dir: Path, shots: Path | None = None) -> int:
             raise BuildError(f"{HF_PKG} is not installed yet")
         cmd += ["--shots", str(shots), "--fonts", str(fonts[0])]
     sys.stdout.flush()
-    return subprocess.run(cmd).returncode
+    code = subprocess.run(cmd).returncode
+    if code not in (0, 3):
+        print(f"overflow check: did not finish (exit {code}), so the layout is not checked; run it again", file=sys.stderr)
+    return code
 
 
 def main(argv=None) -> int:
