@@ -16,10 +16,12 @@ Open with a **pain they already feel** (hitting usage limits, burning tokens, AI
 | **Platform shift + payoff** | `This [tool] update fixes [pain]` | `This Claude` / `setting stops` / `burning tokens.` |
 | **Contrarian habit** | `Overthinking [habit] wastes [pain]` | `Overthinking` / `video prompts` / `wastes hours.` |
 
+His saved viral hook formats, with the test a cover should pass: `~/SaminOS/Projects/content-team/plugins/content-team/skills/copywriter/hooks.md`.
+
 Sub-line (`sub`) promises the calm payoff in 4–6 plain words (e.g. `3 simple fixes that save tokens`).
 
 ### Cover Photo Rule: Always Visualize the Exact Pain & Feeling
-Never default to a generic happy mascot image on Slide 1. Generate a **custom 4:5 pixel-art cover via Nano Banana (`image-generator`)** styled after `mascots/cover-night-room.jpg` (same chunky 8-bit clay `#D97757` mascot, solid `#0A0A0A` dark top 45% for headline legibility, zero baked-in text) where the mascot and scene **visually embody the exact emotion of the hook**:
+Never default to a generic happy mascot image on Slide 1. Generate a **custom 4:5 pixel-art cover via Nano Banana (`image-generator`)** styled after `mascots/cover-night-room.jpg` (same chunky 8-bit clay `#D97757` mascot, solid `#0A0A0A` dark top 45% for headline legibility, zero baked-in text) where the mascot and scene **visually embody the exact emotion of the hook**. `carousel.py draft` paints it from the `scene cover:` line in `plan.md`, so describe the picture there:
 - *Usage limit running out* → stressed mascot with hands on head staring at a red empty-battery glow on the laptop + pixel hourglass.
 - *Prompting blind / wasted hours* → tired mascot buried in rejected drafts / red X screens late at night.
 - *Breakthrough / calm workflow win* → relieved mascot leaning back while glowing checkmarks run on screen.
@@ -35,6 +37,7 @@ Never default to a generic happy mascot image on Slide 1. Generate a **custom 4:
 ## 3. Anti-AI-Slop Rules (`inkling-tweet` + `voice_gate_v5`)
 
 - Draft lesson lines and captions through **`inkling-tweet`** (`poseljacob/Inkling-2-Mini-tweet-v5` on Tinker) and **`samin-voice write x-post --engine tinker`**.
+- `carousel.py` does both steps: `draft` writes the lines, `render` checks them. No second round by hand.
 - Verify **every slide + caption** passes **`voice_gate_v5`** (`score == 1.0`, `0` violations):
   - Zero `"not X, it's Y"` / `"stop X, start Y"` antithesis patterns.
   - Zero copywriter crutches (`"The #1 reason..."`, `"Here's how..."`, `"What if you..."`, `"Fix:"`, `"Verdict:"`, `"That's it."`, `"still underrated"`).
