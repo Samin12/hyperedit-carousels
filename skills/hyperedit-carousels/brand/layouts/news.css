@@ -139,6 +139,6 @@
 .l-news .ig-bar { margin-top: 24px; }
 .l-news .edge-nav { right: 13px; width: 45px; height: 45px; }
 
-/* two screenshots: shrink the frame to them instead of leaving white bars at the sides */
-.l-news .n-shot:has(> img + img) { flex: 0 0 auto; align-items: center; }
-.l-news .n-shot:has(> img + img) > img { width: auto; max-width: 520px; height: 226px; }
+/* two screenshots: a frame that fits a 16:9 pair, so there are no white bars at the sides */
+.l-news .n-shot:has(> img + img) { flex: 0 0 442px; }
+.l-news .n-shot:has(> img + img) > img { max-height: 232px; }
