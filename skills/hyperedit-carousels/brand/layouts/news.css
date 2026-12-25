@@ -19,7 +19,7 @@
 .l-news-cover .nc-cue p { font-size: 43px; font-weight: 670; line-height: 1.16; letter-spacing: -.02em; color: #fff; transform: rotate(-1.6deg); transform-origin: left center; text-shadow: 0 3px 14px #07080c, 0 0 5px #07080c; }
 .l-news-cover .nc-cue p > span { display: block; white-space: nowrap; }
 .l-news-cover .nc-cue svg { flex: none; margin-top: 30px; filter: drop-shadow(0 2px 5px #07080c); }
-.l-news-cover .nc-center { justify-content: center; }
+.l-news-cover .nc-center { padding-left: 34%; } /* clear of a face on the left */
 .l-news-cover .nc-right { justify-content: flex-end; }
 .l-news-cover .nc-arrow-left { flex-direction: row-reverse; }
 .l-news-cover .nc-arrow-left svg { transform: scaleX(-1); }
@@ -82,10 +82,14 @@
 .l-news .n-over + .n-shot-wide .h-bl, .l-news .n-over + .n-shot-wide .h-br { bottom: 28px; }
 .l-news .n-over + .n-shot-wide .n-pill { top: -4px; }
 .l-news .n-over + .n-shot-wide > img { max-height: 190px; }
-.l-news .n-numbers { flex: 0 1 460px; align-self: center; }
+.l-news .n-row > .n-numbers { flex: 1 1 0; min-width: 0; align-self: center; }
+.l-news .n-row > .n-numbers + .n-side { flex: 0 0 410px; }
 .l-news .n-figures { position: relative; z-index: 1; padding: 22px 26px 16px; }
 .l-news .n-figures > p + p { margin-top: 18px; padding-top: 16px; border-top: 3px dashed #ddc1ae; }
 .l-news .n-figures b { display: block; font-family: var(--font-head); font-size: 96px; font-weight: 700; line-height: 1.12; letter-spacing: -.035em; white-space: nowrap; }
+.l-news .n-shot-wide .n-figures { display: flex; gap: 28px; padding: 14px 24px 8px; }
+.l-news .n-shot-wide .n-figures > p { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+.l-news .n-shot-wide .n-figures b { font-size: 78px; }
 .l-news .n-figures p > span { display: block; font-size: 35px; font-weight: 660; line-height: 1.2; letter-spacing: -.02em; color: var(--slate); white-space: nowrap; }
 .l-news .n-pill { position: absolute; z-index: 3; left: 26px; top: 3px; max-width: calc(100% - 52px); padding: 8px 18px 9px; border-radius: 999px; background: #c05d3d; font-size: 24px; font-weight: 790; line-height: 1.1; letter-spacing: -.01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .l-news .n-side { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
