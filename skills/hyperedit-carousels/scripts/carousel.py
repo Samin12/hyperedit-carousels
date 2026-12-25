@@ -313,18 +313,39 @@ def plain(v) -> str:
     return re.sub(r"\*+", "", str(v)).strip()
 
 
+SENTENCES = [("line1", "accent_line", "line3"), ("sub", "sub2"), ("head", "tail", "title"), ("body", "detail"), ("bubble",), ("tip",)]
+NOT_LABELS = {"keyword", "bubble_at", "cue_at", "arrow", "focus", *(k for keys in SENTENCES for k in keys)}  # the middle four place things
+QUOTED = re.compile(r"tweet|^quote\d*(_text|_author|_role)?$|headline|excerpt|article_title|^author_|byline")
+FILE = re.compile(r"\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov|m4v)$", re.I)
+
+
+def slide_labels(s: dict) -> str:
+    """The short words around the sentences: section and preview labels, kicker, figures with their unit, signs, a handle.
+    Every field that is not a sentence, a setting, a file or a quote counts, so a layout's own fields are not missed."""
+    def words(v) -> str:
+        if isinstance(v, dict):
+            v = " ".join(filter(None, map(words, v.values())))
+        return "" if v is None or isinstance(v, (bool, list)) or FILE.search(str(v)) else plain(v)
+
+    out = []
+    for k, v in s.get("fields", {}).items():
+        if k in NOT_LABELS or QUOTED.search(k) or (k == "num" and str(v).isdigit()):
+            continue
+        out += map(words, v if isinstance(v, list) else [v])
+    return "\n\n".join(filter(None, out))
+
+
 def slide_text(s: dict) -> str:
-    """The words of one slide as a reader meets them. Other people's posts are left out: they are quoted, not written."""
+    """Every word written for one slide. Other people's posts are left out: they are quoted, not written."""
+    return "\n\n".join(filter(None, [slide_labels(s), slide_sentences(s)]))
+
+
+def slide_sentences(s: dict) -> str:
+    """The headline and the lines under it, in reading order: what the voice checks judge."""
     f = s.get("fields", {})
-    if "line1" in f:
-        parts = [" ".join(plain(f[k]) for k in ("line1", "accent_line", "line3") if f.get(k)),
-                 " ".join(plain(f[k]) for k in ("sub", "sub2") if f.get(k))]
-    else:
-        parts = [" ".join(plain(f[k]) for k in ("head", "tail", "title") if f.get(k)),
-                 " ".join(plain(f[k]) for k in ("body", "detail") if f.get(k))]
-        parts += [plain(f[k]) for k in ("bubble", "tip") if f.get(k)]
-        if f.get("keyword"):
-            parts.append(f"Comment {plain(f['keyword'])} for the guide.")
+    parts = [" ".join(plain(f[k]) for k in keys if f.get(k)) for keys in SENTENCES]
+    if f.get("keyword"):
+        parts.append(f"Comment {plain(f['keyword'])} for the guide.")
     # one sentence per line: on a slide each stands on its own, and the checks read a line as one idea
     return "\n\n".join(line for p in parts if p for line in re.split(r"(?<=[.!?”])\s+(?=[A-Z0-9“$])", p))
 
@@ -333,7 +354,8 @@ def check_copy(post: Path, deck: dict) -> list[str]:
     """Every slide and the caption through the three voice checks. Returns the problems found."""
     d = post / "work/voice"
     d.mkdir(parents=True, exist_ok=True)
-    texts = {f"slide {i:02d}": slide_text(s) for i, s in enumerate(deck["slides"], 1)}
+    texts = {f"slide {i:02d}": slide_sentences(s) for i, s in enumerate(deck["slides"], 1)}
+    labels = {f"slide {i:02d}": slide_labels(s) for i, s in enumerate(deck["slides"], 1)}
     caption = (deck.get("caption") or "").strip()
     problems = []
     if caption:
@@ -372,7 +394,10 @@ def check_copy(post: Path, deck: dict) -> list[str]:
                 found.append(f"{name}: {tool}: {json.dumps(why, ensure_ascii=False)[:300]}")
         if gate:
             score, bad = gate(text, context)
-            if score != 1 or bad:
+            # a label is no sentence, so of all the rules only the one about figures nobody gave applies to it
+            made_up = [b for b in gate(labels.get(name, ""), context)[1] if re.match(r"invented_(num|pct|dollar|multiplier)", str(b))]
+            if score != 1 or bad or made_up:
+                bad = [*bad, *made_up]
                 found.append(f"{name}: voice_gate_v5: {json.dumps(bad, ensure_ascii=False, default=str)[:300]}")
         return found
 

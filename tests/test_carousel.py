@@ -135,6 +135,24 @@ class CopyChecks(Base):
         self.assertEqual(carousel.check_copy(self.post, self.DECK)[0], 'slide 01: samin-voice: ["a dash"]')
 
 
+    def test_a_label_is_checked_for_made_up_figures_only(self):
+        self.stand_ins()
+        def gate(text, context):  # as the real one: short text and dashes are faults, and so is a figure the facts do not have
+            bad = ["too_short"] * (len(text) < 35) + ["slop:em_dash"] * ("–" in text)
+            bad += [f"invented_num:{n}" for n in re.findall(r"\d+", text) if n not in context]
+            return (0 if bad else 1), bad
+        (self.post / "facts.md").write_text("The survey ran Dec 17-19. 73% of adults said yes.")
+        body = "A sentence long enough for the gate to be happy with it."
+        slides = [{"layout": "news-proof", "fields": {"num": "04", "label": "Survey", "head": "Most said yes.", "body": body, "preview_label": "Dec 17–19",
+                                                      "numbers": [{"value": "73%", "unit": "of adults"}]}},
+                  {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": body, "keyword": "KEY"}}]
+        deck = {"caption": body + "\n\nComment KEY for the guide.", "slides": slides}
+        with mock.patch.dict(sys.modules, voice_gate_v5=mock.Mock(voice_gate_v5=gate)):
+            self.assertEqual(carousel.check_copy(self.post, deck), [])
+            slides[0]["fields"]["numbers"][0]["value"] = "91%"
+            self.assertEqual(carousel.check_copy(self.post, deck), ['slide 01: voice_gate_v5: ["invented_num:91"]'])
+
+
 class Draft(Base):
     PLAN = "## 01\nvoice: Cover.\n- f\nscene cover: A.\n## 02\nvoice: Two.\n- f\nscene cut: B.\n## 03\nvoice: Three.\n- f\nscene full: C.\n## caption\nvoice: Cap.\n- f\n"
 
@@ -224,6 +242,44 @@ class Build(Base):
         self.assertIn("object-position:50% 12%", page)
         self.assertNotIn("{{", page)
         self.assertNotIn("data-defaults", page)
+
+    def test_slide_text_holds_every_word_of_every_news_layout(self):
+        """Fill every field a layout's page shows with its own word, build it, and compare what a reader sees with slide_text."""
+        files, settings = {"bg", "logo", "mascot", "preview", "preview2", "scene", "backdrop"}, {"bubble_at", "cue_at", "arrow", "focus"}
+        switches = {"framed", "wide", "no_cursor"}
+        ours = set("comment for the guide claude save for later".split())  # printed by the layouts themselves
+        layouts = sorted((ROOT / "brand/layouts").glob("news-*.html"))
+        self.assertGreaterEqual(len(layouts), 5)
+        slides, seen_in = [], []
+        for path in layouts:
+            page = re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S)
+            names = set(re.findall(r"\{\{(?:img:|list:)?(\w+)\}\}", page)) | set(re.findall(r'data-if(?:-not)?="(\w+)"', page))
+            words = {n: f"{n.replace('_', '')}word" for n in names - files - settings - switches}
+            if "tweets" in words:
+                words["tweets"] = [{"avatar": "assets/a.png", **{k: f"quoted{k}" for k in ("name", "handle", "posted", "text", "stats")}}]
+            if "numbers" in words:
+                words["numbers"] = [{"value": "73%", "unit": "unitone"}, {"value": "4.5x", "unit": "unittwo"}]
+            for on in [(), *[(sw,) for sw in sorted(names & switches)], ("backdrop",) * ("backdrop" in names)]:
+                fields = {**words, **{n: "assets/a.png" for n in names & files - {"backdrop"}}, **{sw: "assets/a.png" if sw == "backdrop" else True for sw in on}}
+                if on == ("wide",):
+                    del fields["bubble"]  # that shape has no room for one
+                slides.append({"layout": path.stem, "fields": fields})
+        self.deck(slides)
+        quiet(build_deck.build, self.post, ROOT / "brand")
+        page = (self.post / "build/index.html").read_text()
+        shown = re.findall(r'<section id="s\d+".*?</section>', page, re.S)
+        self.assertEqual(len(shown), len(slides))
+        def bag(text):
+            return {w for w in re.sub(r"[·›✳.]+(?=\s|$)|&#?\w+;", " ", text).lower().split() if not w.startswith("quoted")} - ours
+        for slide, html in zip(slides, shown):
+            visible = bag(re.sub(r"<svg.*?</svg>|<[^>]+>", " ", html, flags=re.S))
+            self.assertEqual(visible, bag(carousel.slide_text(slide)), slide)
+
+    def test_labels_of_older_layouts_count_and_quotes_and_files_do_not(self):
+        text = carousel.slide_text({"fields": {"kicker": "BREAKING / DEC 18", "num": "02", "line1": "One", "proof_label": "LIVE · DEC 8", "proof": "assets/p.png", "sign_left": "SEND TO",
+                                               "quote": "“theirs”", "quote2_label": "The report", "tweet_text": "theirs", "headline": "Theirs", "checks": [{"n": 1, "action": "Click it."}], "framed": True}})
+        self.assertEqual(carousel.slide_text({"fields": {"line1": "One", "line3": "two", "tip": "Three."}}), "One two\n\nThree.")
+        self.assertEqual(text, "BREAKING / DEC 18\n\nLIVE · DEC 8\n\nSEND TO\n\nThe report\n\n1 Click it.\n\nOne")
 
     def test_a_brand_folder_without_mascots_or_news_layouts_still_works(self):
         brand = self.tmp / "brand"
