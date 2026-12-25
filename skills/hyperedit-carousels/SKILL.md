@@ -17,7 +17,7 @@ description: >
 
 Samin's locked carousel design system — seamless with `hyperedit-reels` on his Instagram/X grid while keeping `pixel-pal-carousel`'s giant, cute, scroll-stopping scale.
 
-> Read `references/design-system.md` for every hex value, typography scale, built-in mascot pose, and layout field contract, and `references/copywriting-hooks.md` for proven top-of-funnel hook formats, funnel pacing, and `inkling-tweet` / `voice_gate_v5` anti-AI-slop rules.
+> Read `references/design-system.md` for every hex value, typography scale, built-in mascot pose, and layout field contract (those are the older `cover` and `pp-*` layouts; the `news-*` fields are at the top of each layout file), and `references/copywriting-hooks.md` for proven top-of-funnel hook formats, funnel pacing, and `inkling-tweet` / `voice_gate_v5` anti-AI-slop rules.
 
 ## Locked Rules (Never Break)
 
@@ -40,7 +40,7 @@ Samin's locked carousel design system — seamless with `hyperedit-reels` on his
 
 ## Workflow (Start to Finish)
 
-Let `$SKILL` be this skill's folder (directory containing this `SKILL.md`) and `C="$SKILL/scripts/carousel.py"`. `python3 "$C" --help` shows the shape of `plan.md` and `deck.json`.
+Let `$SKILL` be this skill's folder (directory containing this `SKILL.md`) and `C="$SKILL/scripts/carousel.py"`. `python3 "$C" --help` shows the shape of `plan.md` and `deck.json`. Read files with `jq` or a saved script: inline `python3 -c` can be blocked, and the rest of that command is lost with it.
 
 ### Step 1: Proof and facts
 Work in a post folder (e.g. `~/SaminOS/Projects/samin-content-team/posts/<YYYY-MM-DD>-<slug>/`).
@@ -48,13 +48,14 @@ Work in a post folder (e.g. `~/SaminOS/Projects/samin-content-team/posts/<YYYY-M
 - Write `facts.md`: every claim and number with its exact source.
 
 ### Step 2: One plan, one draft command
-- Write `plan.md`: a section per slide (6-8) plus `## caption`. Each has a `voice:` brief with its facts, and a `scene` saying only what happens in the picture. The art style, the character sheet and the reference pictures are added for you.
+- Write `plan.md`: a section per slide (6-8) plus `## caption` (under 280 characters in all, or the check fails). Each has a `voice:` brief with its facts, and a `scene` saying only what happens in the picture. The art style, the character sheet and the reference pictures are added for you.
 - `python3 "$C" draft <post_dir>` writes every draft and paints every scene at once (about half a minute). Change a section and run it again to redo only that one.
+- Keep every interior headline to **3-6 words**, body to **1-2 short lines**, bubble to **1 short punchy sentence**, and tip-box to **1 short line**. Mark `*word*` for the clay highlight word and `**bold**` for bold emphasis.
 
 ### Step 3: deck.json, then render
 - Look at `work/art/sheet.jpg`. Write `deck.json` with the built-in layouts `news-cover`, `news-scene`, `news-proof`, `news-post` and `news-cta`. The first lines of `$SKILL/brand/layouts/<name>.html` list each one's fields.
 - They need no CSS. Do not copy layouts or CSS from older posts, and do not write your own art, voice, build, check or delivery scripts. If one slide really needs a tweak, put it in `post.css` beside `deck.json`.
-- `python3 "$C" render <post_dir>` builds the slides, checks the layout and the copy (samin-voice, inkling and voice_gate_v5) and takes the pictures in about 3 seconds.
+- `python3 "$C" render <post_dir>` builds the slides, checks the layout and the copy (samin-voice, inkling and voice_gate_v5) and takes the pictures in about 3 seconds. Moving slides, only when asked: `python3 "$SKILL/scripts/render.py" "<post_dir>" --brand "$SKILL/brand" --video` (7-second MP4s).
 
 ### Step 4: Look, fix, deliver (MANDATORY)
 Open `out/contact.jpg` (each slide is at feed size there) and zoom into the cover, the proof slides and any slide you are unsure of. Verify:
