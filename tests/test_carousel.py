@@ -6,8 +6,10 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -271,6 +273,50 @@ class Render(Build):
         self.assertEqual((self.post / "out/slide-01.png").read_bytes(), good)
         self.assertTrue((self.post / "build/.snap/slide-01.png").is_file(), "the failing version can be looked at")
         self.assertNotEqual((self.post / "build/.snap/slide-01.png").read_bytes(), good)
+
+    def pictures(self):
+        """Every slide of the deck as raw RGB, 1080 x 1350."""
+        code, out = quiet(render.main, [str(self.post), "--stills", "--check", "--brand", str(ROOT / "brand")])
+        self.assertEqual(code, 0, out)
+        return [subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+                for f in sorted((self.post / "out").glob("slide-*.png"))]
+
+    def seen(self, raw, rgb):
+        """Width and height of the area painted in this colour."""
+        run, row = bytes(rgb) * 12, 1080 * 3
+        rows = [raw[y * row:(y + 1) * row] for y in range(1350)]
+        hit = [(r.find(run) // 3, r.rfind(run) // 3 + 12) for r in rows if run in r]
+        return max(b for _, b in hit) - min(a for a, _ in hit), len(hit)
+
+    def test_pictures_get_the_room_their_shape_needs(self):
+        blue, green = (20, 60, 220), (20, 160, 60)
+        png(self.post / "assets/screen.png", 1600, 900, blue)
+        png(self.post / "assets/strip.png", 900, 200, blue)
+        png(self.post / "assets/wide.png", 1584, 672, green)
+        png(self.post / "assets/square.png", 1024, 1024, green)
+        text = {**self.SCENE, "framed": True}
+        proof = {**text, "wide": True, "no_cursor": True, "mascot": "assets/wide.png"}
+        post = {**text, "tweets": [{"avatar": "assets/a.png", "name": "N", "handle": "@n", "posted": "Dec 1", "text": "T", "stats": "1 like"}]}
+        self.deck([{"layout": "news-proof", "fields": {**proof, "preview": "assets/screen.png"}},
+                   {"layout": "news-proof", "fields": {**proof, "preview": "assets/strip.png"}},
+                   {"layout": "news-post", "fields": {**post, "mascot": "assets/square.png"}},
+                   {"layout": "news-post", "fields": {**post, "mascot": "assets/wide.png"}}])
+        screen, strip, square, wide = self.pictures()
+        (w, h), (_, scene) = self.seen(screen, blue), self.seen(screen, green)
+        self.assertGreater(w, 500, "a 16:9 screenshot under a scene is big enough to read")
+        self.assertAlmostEqual(w / h, 16 / 9, delta=.05)
+        self.assertGreater(scene, 180, "the scene keeps a third of the room")
+        self.assertGreater(self.seen(strip, blue)[0], 900, "a strip of text runs the full width")
+        w, h = self.seen(square, green)
+        self.assertLess(w / h, 1.5, "a square scene is not cropped to a strip")
+        self.assertGreater(self.seen(wide, green)[0], 920)
+
+    def test_a_cue_at_the_right_stays_clear_of_a_head_on_the_left(self):
+        cover = {"bg": "assets/a.png", "line1": "AI just built", "accent_line": "a 3D city", "line3": "from one photo.", "cue_at": "right"}
+        cues = [{}, {"sub": "You can walk in and move the sun."}, {"sub": "You can walk in", "sub2": "and move the sun."}]
+        self.deck([{"layout": "news-cover", "fields": {**cover, **c}} for c in cues])
+        head = [b"".join(raw[y * 1080 * 3:(y * 1080 + 475) * 3] for y in range(560, 1250)) for raw in self.pictures()]
+        self.assertTrue(head[0] == head[1] == head[2], "nothing of the cue is left of the middle")
 
     def test_ship_refuses_problems_then_delivers(self):
         self.stand_ins()

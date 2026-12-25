@@ -20,7 +20,8 @@
 .l-news-cover .nc-cue p { font-size: 43px; font-weight: 670; line-height: 1.16; letter-spacing: -.02em; color: #fff; transform: rotate(-1.6deg); transform-origin: left center; text-shadow: 0 3px 14px #07080c, 0 0 5px #07080c; }
 .l-news-cover .nc-cue p > span { display: block; white-space: nowrap; }
 .l-news-cover .nc-cue svg { flex: none; margin-top: 30px; filter: drop-shadow(0 2px 5px #07080c); }
-.l-news-cover .nc-center { padding-left: 46%; } /* clear of a face and his hair on the left */
+.l-news-cover .nc-center, .l-news-cover .nc-right { padding-left: 46%; } /* clear of a face and his hair on the left */
+.l-news-cover .nc-center p > span, .l-news-cover .nc-right p > span { white-space: normal; text-wrap: balance; }
 .l-news-cover .nc-right { justify-content: flex-end; }
 .l-news-cover .nc-arrow-left { flex-direction: row-reverse; }
 .l-news-cover .nc-arrow-left svg { transform: scaleX(-1); }
@@ -52,6 +53,9 @@
 .l-news .n-cut { mix-blend-mode: multiply; }
 .l-news .n-framed { position: relative; max-height: 560px; border: 4px solid #1c1a21; border-radius: 24px; box-shadow: 0 8px 0 rgba(32,25,24,.09); overflow: hidden; background: #102431; }
 .l-news .n-framed > img { object-fit: cover; }
+/* In a low place the frame gets narrower instead of cropping a square scene to a strip through the face. */
+.l-news .n-posts .n-framed, .l-news .n-over .n-framed { width: auto; max-width: 100%; aspect-ratio: calc(var(--shape, 3) * 1.4); }
+.l-news .n-over .n-framed { flex: none; height: 100%; }
 
 /* The bubble's box includes its tail, so the overflow check measures the whole thing. */
 .l-news .n-bubble { position: relative; isolation: isolate; flex: none; max-width: 92%; padding: 20px 32px 42px; font-size: 36px; font-weight: 700; line-height: 1.17; letter-spacing: -.02em; text-align: center; text-wrap: balance; color: var(--ink); }
@@ -78,13 +82,16 @@
 .l-news .n-shot .claude-cursor { right: 32px; bottom: 4px; }
 .l-news .n-shot-wide { flex: 0 1 auto; width: 100%; }
 .l-news .n-shot-wide > img { max-height: 470px; }
-.l-news .n-over { flex: 1; min-height: 160px; width: 100%; display: flex; }
+.l-news .n-over { flex: 1; min-height: 160px; width: 100%; display: flex; justify-content: center; }
 .l-news .n-over + .n-shot-wide { flex: none; margin-top: 2px; padding: 40px 18px 50px; }
 .l-news .n-over + .n-shot-wide::before { inset: 16px 8px 34px; }
 .l-news .n-over + .n-shot-wide .h-tl, .l-news .n-over + .n-shot-wide .h-tr { top: 10px; }
 .l-news .n-over + .n-shot-wide .h-bl, .l-news .n-over + .n-shot-wide .h-br { bottom: 28px; }
 .l-news .n-over + .n-shot-wide .n-pill { top: -4px; }
-.l-news .n-over + .n-shot-wide > img { max-height: 190px; }
+/* The screenshot gets the height it needs at full width, but leaves the scene a third of the stage. */
+.l-news .n-stage:has(> .n-over) { container-type: size; }
+.l-news .n-over + .n-shot-wide:has(> img) { width: auto; }
+.l-news .n-over + .n-shot-wide > img { width: auto; max-height: none; height: min(908px / var(--shape, 1.7778), max(190px, 66.6cqh - 98px)); }
 .l-news .n-row > .n-numbers { flex: 1 1 0; min-width: 0; align-self: center; }
 .l-news .n-row > .n-numbers + .n-side { flex: 0 0 410px; }
 .l-news .n-figures { position: relative; z-index: 1; padding: 22px 26px 16px; }
