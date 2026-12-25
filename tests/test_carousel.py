@@ -212,6 +212,100 @@ class Draft(Base):
         self.assertEqual(len(self.calls()), 1)
 
 
+class Ship(Base):
+    """render and ship with a stand-in for the pictures: what counts as checked, and what gets delivered."""
+    CTA = {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}
+    DELIVERED = ("slide-01.png", "slide-02.png", "contact.jpg", "caption.txt", "qc.json")
+
+    def setUp(self):
+        super().setUp()
+        self.stand_ins()
+        self.during = lambda: None  # what happens to the post while the slides are being made
+        pictures = mock.patch.object(carousel.render, "main", self.pictures)
+        pictures.start()
+        self.addCleanup(pictures.stop)
+        png(self.post / "assets/a.png")
+        png(self.post / "b.png")
+        for name, text in (("facts.md", "f"), ("plan.md", "p"), ("post.css", "c")):
+            (self.post / name).write_text(text)
+        self.write([{"layout": "news-cover", "fields": {"bg": "b.png", "line1": "A", "accent_line": "B", "line3": "C"}}, self.CTA])
+
+    def write(self, slides):
+        (self.post / "deck.json").write_text(json.dumps({"slides": slides, "caption": "Hi.\n\nComment KEY for the guide."}))
+
+    def pictures(self, argv):
+        out = self.post / "out"
+        for i in (1, 2):
+            png(out / f"slide-{i:02d}.png", 1080, 1350, (i, 0, 0))
+        (out / "contact.jpg").write_bytes(b"sheet")
+        render.caption(self.post, out)
+        self.during()
+        return 0
+
+    def run_(self, *args):
+        return quiet(carousel.main, [args[0], str(self.post), *args[1:]])
+
+    def refuses(self, name, *args):
+        code, out = self.run_("ship", *args)
+        self.assertEqual(code, 1, name)
+        self.assertIn(name, out)
+        self.assertIn("Run `carousel.py render`, look at out/contact.jpg, then ship again", out)
+        self.assertEqual([n for n in self.DELIVERED if (self.post / n).exists()], [])
+
+    def test_only_what_was_checked_is_delivered(self):
+        self.refuses("no render yet")
+        brand = self.tmp / "brand"
+        shutil.copytree(ROOT / "brand", brand)
+        for path in (*(self.post / n for n in ("deck.json", "post.css", "facts.md", "plan.md", "copy.md", "b.png", "assets/a.png", "out/slide-01.png", "out/contact.jpg", "out/caption.txt")),
+                     brand / "tokens.css"):
+            self.assertEqual(self.run_("render", "--brand", str(brand))[0], 0)
+            good = path.read_bytes()
+            path.write_bytes(good + b" ")
+            self.refuses(path.name)
+            path.write_bytes(good)
+        self.refuses("brand", "--brand", str(ROOT / "brand"))
+        (self.post / "assets/.DS_Store").write_bytes(b"x")  # opening the folder is no change
+        code, out = self.run_("ship")
+        self.assertEqual(code, 0, out)
+        qc = json.loads((self.post / "qc.json").read_text())
+        for name in self.DELIVERED[:-1]:
+            self.assertEqual((self.post / name).read_bytes(), (self.post / "out" / name).read_bytes())
+            self.assertEqual(qc["sha256"][name], carousel.sha((self.post / name).read_bytes()))
+
+    def test_a_render_whose_inputs_moved_does_not_count(self):
+        facts = self.post / "facts.md"
+        self.during = lambda: facts.write_text("other")
+        code, out = self.run_("render")
+        self.assertEqual(code, 1)
+        self.assertIn("facts.md changed while the slides were being made", out)
+        facts.write_text("f")  # back as it was: the pictures may still come from the other version
+        self.refuses("no render yet that passed")
+
+    def test_qc_is_written_last(self):
+        self.run_("render")
+        self.assertEqual(self.run_("ship")[0], 0)
+        self.write([{"layout": "news-cover", "fields": {"bg": "b.png", "line1": "New", "accent_line": "B", "line3": "C"}}, self.CTA])
+        self.run_("render")
+        with mock.patch.object(Path, "write_bytes", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.run_("ship")
+        self.assertFalse((self.post / "qc.json").exists(), "a delivery that stopped halfway has nothing vouching for it")
+
+    def test_edits_to_copy_md_are_kept(self):
+        copy, older = self.post / "copy.md", self.post / "work/older"
+        self.run_("render")
+        self.write([self.CTA, self.CTA])
+        self.run_("render")
+        self.assertFalse(older.exists(), "its own last version needs no keeping")
+        edited = copy.read_text() + "\nA line by hand.\n"
+        copy.write_text(edited)
+        code, out = self.run_("render")
+        self.assertIn("that version is now work/older/copy.v1.md", out)
+        self.assertEqual((older / "copy.v1.md").read_text(), edited)
+        self.assertNotIn("A line by hand.", copy.read_text())
+        self.run_("render")
+        self.assertEqual(len(list(older.iterdir())), 1)
+
+
 class Build(Base):
     def test_colour_tags_go_and_pixels_stay(self):
         src = png(self.tmp / "tagged.png", tags=[(b"cICP", b"\x01\x01\x00\x01"), (b"gAMA", struct.pack(">I", 51020)), (b"pHYs", b"\0" * 9)])
@@ -338,13 +432,15 @@ class Render(Build):
         self.stand_ins()
         cta = {"layout": "news-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}
         self.deck([{"layout": "news-scene", "fields": self.SCENE}, cta], caption="Short.\n\nFollow me.")
-        code, out = quiet(carousel.main, ["ship", str(self.post)])
-        self.assertNotEqual(code, 0)
+        code, out = quiet(carousel.main, ["render", str(self.post)])
+        self.assertEqual(code, 4)
         self.assertIn("should ask for the comment KEY", out)
+        self.assertEqual(quiet(carousel.main, ["ship", str(self.post)])[0], 1)
         self.assertFalse((self.post / "slide-01.png").exists())
         self.deck([{"layout": "news-scene", "fields": self.SCENE}, cta], caption="Short.\n\nComment KEY for the guide.")
-        code, out = quiet(carousel.main, ["ship", str(self.post)])
-        self.assertEqual(code, 0, out)
+        for command in ("render", "ship"):
+            code, out = quiet(carousel.main, [command, str(self.post)])
+            self.assertEqual(code, 0, out)
         for name in ("slide-01.png", "slide-02.png", "contact.jpg", "caption.txt", "qc.json"):
             self.assertTrue((self.post / name).is_file(), name)
 

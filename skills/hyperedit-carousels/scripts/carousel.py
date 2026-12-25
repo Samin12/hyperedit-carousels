@@ -5,7 +5,8 @@
     carousel.py xpost  <post_dir> <url>        fetch an X post: author, avatar, counts, ready for a news-post slide
     carousel.py shot   <post_dir> <url> <name> photograph a page, or one element or sentence on it
     carousel.py render <post_dir>              build, check the layout and the copy, take the slides (about 3 s)
-    carousel.py ship   <post_dir>              final checks, then copy the set next to deck.json with qc.json
+    carousel.py ship   <post_dir>              copy the set you looked at next to deck.json, with qc.json. It delivers only
+                                               what the last clean render made; after any change, render and look again
 
 plan.md, one section per slide plus the caption:
 
@@ -124,14 +125,19 @@ def digest(*parts) -> str:
     return hashlib.sha256("\0".join(str(p) for p in parts).encode()).hexdigest()[:16]
 
 
-def set_aside(path: Path, folder: Path) -> None:
-    """Move the version before into work/ as name.v1, name.v2, ..."""
-    if path.is_file():
-        folder.mkdir(parents=True, exist_ok=True)
-        n = 1
-        while (folder / f"{path.stem}.v{n}{path.suffix}").exists():
-            n += 1
-        shutil.move(str(path), folder / f"{path.stem}.v{n}{path.suffix}")
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def set_aside(path: Path, folder: Path) -> Path | None:
+    """Move the version before into work/ as name.v1, name.v2, ... Returns where it went."""
+    if not path.is_file():
+        return None
+    folder.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while (folder / f"{path.stem}.v{n}{path.suffix}").exists():
+        n += 1
+    return Path(shutil.move(str(path), folder / f"{path.stem}.v{n}{path.suffix}"))
 
 
 # ------------------------------------------------------------------ draft
@@ -413,19 +419,21 @@ def check_copy(post: Path, deck: dict) -> list[str]:
     return problems
 
 
-MADE = "<!-- written from deck.json by carousel.py -->"
-
-
-def write_copy_md(post: Path, deck: dict) -> None:
+def write_copy_md(post: Path, deck: dict, last: str | None) -> str:
+    """Write copy.md from the deck and return its hash. `last` is the hash of the one this command wrote before:
+    a file that is neither that one nor the new one has somebody's edits, so it is kept."""
     path = post / "copy.md"
-    if path.is_file() and MADE not in path.read_text(encoding="utf-8", errors="ignore"):
-        set_aside(path, post / "work/older")  # someone wrote this one
-    lines = [f"# {post.name}", MADE]
+    lines = [f"# {post.name}", "<!-- written from deck.json by carousel.py -->"]
     for i, s in enumerate(deck["slides"], 1):
         lines += [f"## Slide {i:02d}", slide_text(s)]
         lines += [f"{t['name']} {t['handle']}: {t['text']}" for t in s.get("fields", {}).get("tweets", [])]
     lines += ["## Caption", (deck.get("caption") or "").strip()]
-    path.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+    new = ("\n\n".join(lines) + "\n").encode()
+    if path.is_file() and sha(path.read_bytes()) not in (last, sha(new)):
+        kept = set_aside(path, post / "work/older")
+        print(f"copy.md had changes that were not in deck.json: that version is now {kept.relative_to(post)}; make changes in deck.json")
+    path.write_bytes(new)
+    return sha(new)
 
 
 def own_brand(post: Path) -> Path:
@@ -435,13 +443,35 @@ def own_brand(post: Path) -> Path:
 
 # ------------------------------------------------------------------ render and ship
 
-def inputs_hash(post: Path) -> str:
-    h = hashlib.sha256()
-    folders = [p for name in ("assets", "brand") for p in sorted((post / name).rglob("*")) if p.is_file()]
-    for p in [post / "deck.json", post / "post.css", *folders]:
-        if p.is_file():
-            h.update(p.name.encode() + p.read_bytes())
-    return h.hexdigest()
+def inputs(post: Path, brand: Path) -> dict[str, str]:
+    """The hash of every file that shapes the slides or says what they may claim."""
+    deck = post / "deck.json"
+    text = deck.read_text(encoding="utf-8") if deck.is_file() else ""
+    named = [n for n in re.findall(r'"([^"\\\n]{1,120})"', text) if FILE.search(n)]  # a picture may sit outside assets/
+    files = [post / n for n in ("deck.json", "post.css", "facts.md", "plan.md", "copy.md", *named)]
+    for folder in (post / "assets", brand, BRAND):  # what the brand folder lacks comes from this skill's own
+        files += folder.rglob("*")
+    return {"brand": str(brand), **{str(p.relative_to(post) if p.is_relative_to(post) else p): sha(p.read_bytes())
+                                    for p in files if p.is_file() and not p.name.startswith(".")}}
+
+
+def outputs(post: Path, deck: dict) -> dict[str, bytes]:
+    names = [*(f"slide-{i:02d}.png" for i in range(1, len(deck["slides"]) + 1)), "contact.jpg", "caption.txt"]
+    return {n: (post / "out" / n).read_bytes() for n in names if (post / "out" / n).is_file()}
+
+
+def changed(before: dict, now: dict) -> str:
+    names = sorted(k for k in {*before, *now} if before.get(k) != now.get(k))
+    return ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
+
+
+def last_render(post: Path) -> dict:
+    """work/checks.json: the inputs of the last render, and its outputs when every check passed."""
+    try:
+        seen = json.loads((post / "work/checks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = {}
+    return seen if isinstance(seen.get("inputs"), dict) else {"inputs": {}, "outputs": {}}
 
 
 def load_deck(post: Path) -> dict:
@@ -460,64 +490,67 @@ def load_deck(post: Path) -> dict:
 
 def render_post(a) -> int:
     post = Path(a.post_dir).resolve()
+    brand = Path(a.brand or own_brand(post)).resolve()
+    before = inputs(post, brand)
     deck = load_deck(post)
-    write_copy_md(post, deck)
-    before = inputs_hash(post)
+    before["copy.md"] = write_copy_md(post, deck, last_render(post)["inputs"].get("copy.md"))
     with cf.ThreadPoolExecutor(1) as pool:
         copy = pool.submit(check_copy, post, deck)
-        code = render.main([str(post), "--stills", "--check", "--brand", str(a.brand or own_brand(post))])
+        code = render.main([str(post), "--stills", "--check", "--brand", str(brand)])
         problems = copy.result()
     print("copy: " + ("all checks pass" if not problems else f"{len(problems)} problem(s)"))
     for p in problems:
         print("  " + p)
+    moved = changed(before, inputs(post, brand))
+    if moved:
+        print(f"render: {moved} changed while the slides were being made, so this render does not count; run render again", file=sys.stderr)
+    code = code or (4 if problems else 1 if moved else 0)
     (post / "work").mkdir(exist_ok=True)
-    (post / "work/checks.json").write_text(json.dumps({"inputs": before, "layout_ok": code == 0, "copy_problems": problems}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    return code or (4 if problems else 0)
+    (post / "work/checks.json").write_text(json.dumps({
+        "inputs": before, "outputs": {} if code else {n: sha(d) for n, d in outputs(post, deck).items()},
+        "copy_problems": problems}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return code
 
 
 def ship(a) -> int:
     post = Path(a.post_dir).resolve()
-    checks = post / "work/checks.json"
-    seen = json.loads(checks.read_text(encoding="utf-8")) if checks.is_file() else {}
-    if seen.get("inputs") != inputs_hash(post) or not seen.get("layout_ok") or seen.get("copy_problems"):
-        code = render_post(a)  # something changed since the last clean render
-        if code:
-            print("ship: not delivered, fix the problems above first", file=sys.stderr)
-            return code
-    deck = load_deck(post)
-    out = post / "out"
-    slides = [out / f"slide-{i:02d}.png" for i in range(1, len(deck["slides"]) + 1)]
-    files, seen_hash = {}, {}
-    for p in [*slides, out / "contact.jpg", out / "caption.txt"]:
-        if not p.is_file():
-            print(f"ship: missing {p}", file=sys.stderr)
+    seen, deck, why = last_render(post), load_deck(post), ""
+    files = outputs(post, deck)
+    if not seen["outputs"]:
+        why = "there is no render yet that passed every check"
+    elif moved := changed(seen["inputs"], inputs(post, Path(a.brand or seen["inputs"]["brand"]).resolve())):
+        why = f"{moved} changed since the last render"
+    elif moved := changed(seen["outputs"], {n: sha(d) for n, d in files.items()}):
+        why = f"{moved} in out/ changed since the render that was checked"
+    if why:
+        print(f"ship: nothing delivered, because {why}. Run `carousel.py render`, look at out/contact.jpg, then ship again.", file=sys.stderr)
+        return 1
+    slides = [n for n in files if n.startswith("slide-")]
+    if len(files) != len(deck["slides"]) + 2:
+        print(f"ship: nothing delivered, because out/ holds only {', '.join(files)}; run render again and read what it says", file=sys.stderr)
+        return 1
+    same = {}
+    for n in slides:
+        size = [int.from_bytes(files[n][16:20], "big"), int.from_bytes(files[n][20:24], "big")]
+        if size != deck.get("size", [1080, 1350]):
+            print(f"ship: {n} is {size[0]}x{size[1]}", file=sys.stderr)
             return 1
-        data = p.read_bytes()
-        sha = hashlib.sha256(data).hexdigest()
-        if p in slides:
-            size = (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
-            if list(size) != deck.get("size", [1080, 1350]):
-                print(f"ship: {p.name} is {size[0]}x{size[1]}", file=sys.stderr)
-                return 1
-            if sha in seen_hash:
-                print(f"ship: {p.name} is the same picture as {seen_hash[sha]}", file=sys.stderr)
-                return 1
-            seen_hash[sha] = p.name
-        files[p.name] = sha
+        if files[n] in same:
+            print(f"ship: {n} is the same picture as {same[files[n]]}", file=sys.stderr)
+            return 1
+        same[files[n]] = n
+    set_aside(post / "qc.json", post / "work/older")  # it vouches for the set before; the new one is written last
     for old in post.glob("slide-*.png"):
         if old.name not in files:
             set_aside(old, post / "work/older")
-    for name, sha in files.items():
-        shutil.copy2(out / name, post / name)
-        if hashlib.sha256((post / name).read_bytes()).hexdigest() != sha:
-            print(f"ship: {name} did not copy cleanly", file=sys.stderr)
-            return 1
+    for name, data in files.items():
+        (post / name).write_bytes(data)
     first, last = deck["slides"][0]["fields"], deck["slides"][-1]["fields"]
     art = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((post / "work/art").glob("scene-*.json"))]
     (post / "qc.json").write_text(json.dumps({
         "made": datetime.datetime.now().isoformat(timespec="seconds"), "slides": len(slides), "size": deck.get("size", [1080, 1350]),
         "keyword": plain(last.get("keyword", "")), "layout": "no overflow, lint clean", "copy": "samin-voice, inkling and voice_gate_v5 pass on every slide and the caption",
-        "published": False, "sha256": files, "art": art}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        "published": False, "sha256": seen["outputs"], "art": art}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"delivered: {post}")
     print("cover: " + slide_text({"fields": first}).replace("\n\n", " / "))
     print(f"slides: {len(slides)}   keyword: {plain(last.get('keyword', ''))}\ncaption:\n{(post / 'caption.txt').read_text(encoding='utf-8').strip()}")
@@ -548,7 +581,7 @@ def main(argv=None) -> int:
     p.add_argument("--height", type=int, help="picture height when shooting the top of the page (default: width)")
     p.add_argument("--js", action="store_true", help="let the page run scripts (off by default: no cookie banners)")
     p.set_defaults(run=shot)
-    for name, fn, text in (("render", render_post, "build, check and take the slides"), ("ship", ship, "final checks and delivery")):
+    for name, fn, text in (("render", render_post, "build, check and take the slides"), ("ship", ship, "deliver the last clean render, if nothing changed since")):
         p = sub.add_parser(name, help=text)
         p.add_argument("post_dir")
         p.add_argument("--brand", help="brand folder (default: the post's own, or this skill's)")
