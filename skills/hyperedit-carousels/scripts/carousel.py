@@ -40,7 +40,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import datetime
-import difflib
 import hashlib
 import importlib
 import json
@@ -61,6 +60,7 @@ import render  # noqa: E402
 BRAND = HERE.parent / "brand"
 SCENE_RATIO = {"cover": "4:5", "cut": "16:9", "full": "16:9"}
 VOICE_JOBS, ART_JOBS = 10, 8  # these wait on a service, so run them side by side
+VOICE_TIME, ART_TIME = 600, 180  # seconds one call may take
 
 
 # ------------------------------------------------------------------ plan.md
@@ -70,7 +70,7 @@ def read_plan(post: Path) -> dict[str, dict]:
     if not path.is_file():
         raise SystemExit(f"no plan.md in {post} (see carousel.py --help for its shape)")
     out: dict[str, dict] = {}
-    at: dict[str, int] = {}
+    at: dict = {}
     wrong = []
     cur, part = None, None
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -92,17 +92,19 @@ def read_plan(post: Path) -> dict[str, dict]:
             if part in cur:
                 wrong.append((n, f"this section already has a {part}: line; keep one, or start a new section"))
             cur[part] = [voice.group(1) if voice else scene.group(3)]
+            at[sid, part] = n
             if scene:
                 kind = (scene.group(1) or ("cover" if len(out) == 1 else "cut")).lower()
                 cur["kind"], cur["ratio"] = kind, scene.group(2) or SCENE_RATIO[kind]
-        elif part is None or misspelled(line):
+        elif part is None or misspelled(line, cur):
             wrong.append((n, f"\"{line.strip()[:40]}\" is not a key; start the line with voice: or scene [cover|cut|full] [16:9]: (or with - if it is a fact)"))
             part = "unread"
             cur[part] = [line]
         else:
             cur[part].append(line.strip())
-    wrong += [(at[sid], f"section {sid} is empty; give it a voice: or scene: line with words after it, or remove it")
-              for sid, sec in out.items() if not sec or not all(" ".join(sec[k]).strip() for k in ("voice", "scene") if k in sec)]
+    wrong += [(at[sid], f"section {sid} is empty; give it a voice: or scene: line with words after it, or remove it") for sid, sec in out.items() if not sec]
+    wrong += [(at[sid, k], f"this {k}: line has nothing after it; say what you want there, or remove the line")
+              for sid, sec in out.items() for k in ("voice", "scene") if k in sec and not " ".join(sec[k]).strip()]
     if not out:
         wrong.append((1, "there is no section; start each slide with a line like ## 01"))
     if wrong:
@@ -115,10 +117,28 @@ def read_plan(post: Path) -> dict[str, dict]:
     return out
 
 
-def misspelled(line: str) -> bool:
-    """True for "voic: ..." or "scene wide: ...", which would otherwise join the brief above it."""
-    key = re.match(r"([a-z]+)(?:\s+[\w:]+){0,2}\s*:(?:\s|$)", line, re.I)
-    return bool(key and difflib.get_close_matches(key.group(1).lower(), ["voice", "scene"], 1, 0.75))
+def meant(word: str) -> str | None:
+    """voice or scene when `word` is that, or that with one letter missing, added or changed or its letters mixed up."""
+    for key in ("voice", "scene"):
+        longer = max(word, key, key=len)
+        slip = sorted(word) == sorted(key) or min(word, key, key=len) in {longer[:i] + longer[i + 1:] for i in range(len(longer))} \
+            or len(word) == len(key) and sum(a != b for a, b in zip(word, key)) == 1
+        if word == key or slip and word not in ("vice", "voices", "voiced", "scenes", "scent", "scone"):
+            return key
+    return None
+
+
+def misspelled(line: str, sec: dict) -> bool:
+    """True for "voic: ...", "scene wide: ...", "scene cover A city" or "- scene cover: ...", which would otherwise join the brief above it."""
+    mark, word, rest = re.match(r"([-*_>\s]*)([a-z]*)(.*)", line, re.I).groups()
+    key = meant(word.lower())
+    if not key:
+        return False
+    kind = key == "scene" and re.match(r"\s+(?:cover|cut|full|\d+:\d+)\b", rest, re.I)
+    colon = re.match(r"(?:\s+[\w:]+){0,%d}[*_\s]*:(?:[*_\s]|$)" % (2 if key == "scene" else 0), rest)
+    if colon and (kind or not mark.strip()):
+        return True
+    return bool(colon or kind) and key not in sec  # with that key already there, "- Voice: it talks back" is a fact
 
 
 def digest(*parts) -> str:
@@ -127,6 +147,39 @@ def digest(*parts) -> str:
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def read_json(path: Path) -> dict:
+    """What an earlier run saved; {} when there is none or it was cut off halfway."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    return data if isinstance(data, dict) else {}
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(new, path)
+
+
+def need(*tools: str) -> None:
+    missing = [t for t in tools if not shutil.which(t)]
+    if missing:
+        raise SystemExit(f"nothing was started, because {' and '.join(missing)} cannot be found; install it or add its folder to PATH, then run this again")
+
+
+def run_tool(cmd: list[str], limit: int) -> subprocess.CompletedProcess:
+    """Run one tool for one job. If it cannot start or takes too long it comes back as failed, so only that job fails."""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=limit, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        why = f"timed out after {limit} s"
+    except OSError as e:
+        why = f"could not start {cmd[0]}: {e.strerror}"
+    return subprocess.CompletedProcess(cmd, 1, "", why)
 
 
 def set_aside(path: Path, folder: Path) -> Path | None:
@@ -148,8 +201,8 @@ def write_voice(post: Path, sid: str, brief: str, engine: str) -> tuple[bool, st
     facts, out = d / f"{sid}.facts.md", d / f"{sid}.md"
     facts.write_text(brief, encoding="utf-8")
     set_aside(out, d)
-    r = subprocess.run(["samin-voice", "write", "x-post", "--engine", engine, "--facts", str(facts),
-                        "--caller", "carousel", "--out", str(out)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    r = run_tool(["samin-voice", "write", "x-post", "--engine", engine, "--facts", str(facts),
+                  "--caller", "carousel", "--out", str(out)], VOICE_TIME)
     (d / f"{sid}.log").write_text(r.stderr, encoding="utf-8")
     if r.returncode or not out.is_file():
         return False, (r.stderr.strip().splitlines() or ["no output"])[-1][:200]
@@ -161,40 +214,49 @@ def paint(post: Path, sid: str, sec: dict, style: dict) -> tuple[bool, str]:
     out.parent.mkdir(parents=True, exist_ok=True)
     log.mkdir(parents=True, exist_ok=True)
     prompt = " ".join([style["characters"], style[sec["kind"]], sec["scene"], style["always"]])
-    refs = [BRAND / r for r in style["references"][sec["kind"]]]
     new = log / f"scene-{sid}.new.png"
     cmd = ["gemini-api", "image", prompt, "--aspect-ratio", sec["ratio"], "--image-size", "1K",
            "--output-mime-type", "image/png", "--out", str(new)]
-    for ref in refs:
-        cmd += ["-i", str(ref)]
+    for ref in style["references"][sec["kind"]]:
+        cmd += ["-i", str(BRAND / ref)]
     err = ""
     for attempt in range(2):
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
-            err = (r.stderr or r.stdout).strip()
-            if r.returncode == 0 and new.is_file():
-                set_aside(out, log)
-                shutil.move(str(new), out)
-                (log / f"scene-{sid}.json").write_text(json.dumps({
-                    "file": str(out.relative_to(post)), "sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "prompt": prompt,
-                    "ratio": sec["ratio"], "references": [str(p.relative_to(BRAND)) for p in refs],
-                    "made": datetime.datetime.now().isoformat(timespec="seconds")}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-                return True, str(out.relative_to(post))
-        except subprocess.TimeoutExpired:
-            err = "timed out after 180 s"
-        if re.search(r"\b(400|401|403)\b|invalid|safety|quota", err, re.I):
+        r = run_tool(cmd, ART_TIME)
+        err = (r.stderr or r.stdout).strip()
+        if r.returncode == 0 and new.is_file():
+            set_aside(out, log)
+            shutil.move(str(new), out)
+            write_json(log / f"scene-{sid}.json", {
+                "file": str(out.relative_to(post)), "sha256": sha(out.read_bytes()), "prompt": prompt,
+                "ratio": sec["ratio"], "references": style["references"][sec["kind"]],
+                "made": datetime.datetime.now().isoformat(timespec="seconds")})
+            return True, str(out.relative_to(post))
+        if re.search(r"\b(400|401|403)\b|invalid|safety|quota|could not start", err, re.I):
             break  # trying the same thing again will not help
         time.sleep(2)
     return False, (err.splitlines() or ["no output"])[-1][:200]
 
 
+def scene_style(post: Path) -> dict:
+    """brand/scene-style.json, with any key of it replaced by the one in a brand folder beside the posts."""
+    style = {}
+    for path in (BRAND / "scene-style.json", post.parent.parent / "brand/scene-style.json"):
+        try:
+            style.update(json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {})
+        except (ValueError, TypeError) as e:
+            raise SystemExit(f"nothing was started, because {path} is not a JSON object ({e}); fix it and run draft again")
+    return style
+
+
 def draft(a) -> int:
     post = Path(a.post_dir).resolve()
     plan = read_plan(post)
-    style = json.loads((BRAND / "scene-style.json").read_text(encoding="utf-8"))
+    style = scene_style(post)
     state_path = post / "work/draft.json"
-    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
-    redo = {f"{int(r):02d}" if r.isdigit() else r for r in a.redo}
+    state = read_json(state_path)
+    redo = {f"{int(r):02d}" if r.isdigit() else r.lower() for r in a.redo}
+    if redo - plan.keys():
+        raise SystemExit(f"--redo: plan.md has no section {', '.join(sorted(redo - plan.keys()))}; it has {', '.join(plan)}")
     voice, art = {}, {}
     for sid, sec in plan.items():
         if "voice" in sec and not a.art_only:
@@ -208,30 +270,29 @@ def draft(a) -> int:
     if not voice and not art:
         print("nothing changed in plan.md (use --redo 05 to do one again)")
         return 0
-
-    def save_state() -> None:
-        state_path.parent.mkdir(parents=True, exist_ok=True)
-        new = state_path.with_suffix(".new")
-        new.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
-        os.replace(new, state_path)
+    need(*["samin-voice"] * bool(voice), *["gemini-api"] * bool(art))
 
     # pending until it succeeds, so a stopped or failed --redo is done again by the next plain run
     for key in [f"voice:{s}" for s in voice] + [f"scene:{s}" for s in art]:
         state.pop(key, None)
-    save_state()
+    write_json(state_path, state)
     t0, failed = time.time(), 0
     pools = cf.ThreadPoolExecutor(VOICE_JOBS), cf.ThreadPoolExecutor(ART_JOBS)
-    jobs = {pools[0].submit(write_voice, post, s, plan[s]["voice"], a.engine): ("voice", s, h) for s, h in voice.items()}
-    jobs |= {pools[1].submit(paint, post, s, plan[s], style): ("scene", s, h) for s, h in art.items()}
     done: dict[tuple, tuple] = {}
-    for f in cf.as_completed(jobs):
-        kind, sid, h = jobs[f]
-        ok, text = f.result()
-        done[kind, sid] = (ok, text, time.time() - t0)
-        if ok:
-            state[f"{kind}:{sid}"] = h
-            save_state()
-        failed += not ok
+    try:
+        jobs = {pools[0].submit(write_voice, post, s, plan[s]["voice"], a.engine): ("voice", s, h) for s, h in voice.items()}
+        jobs |= {pools[1].submit(paint, post, s, plan[s], style): ("scene", s, h) for s, h in art.items()}
+        for f in cf.as_completed(jobs):
+            kind, sid, h = jobs[f]
+            ok, text = f.result()
+            done[kind, sid] = (ok, text, time.time() - t0)
+            if ok:
+                state[f"{kind}:{sid}"] = h
+                write_json(state_path, state)
+            failed += not ok
+    finally:
+        for pool in pools:
+            pool.shutdown(cancel_futures=True)  # when a run stops, what has not started yet never does
     for (kind, sid), (ok, text, _) in sorted(done.items(), key=lambda kv: (kv[0][0] != "voice", kv[0][1])):
         if kind == "voice":
             print(f"[{sid}] {text if ok else 'FAILED: ' + text}\n")
@@ -253,7 +314,6 @@ def scene_sheet(pics: list[Path], dest: Path) -> bool:
     if not ffmpeg:
         return False
     cols = min(4, len(pics))
-    rows = -(-len(pics) // cols)
     chain = "".join(f"[{i}:v]scale=460:460:force_original_aspect_ratio=decrease,pad=476:476:(ow-iw)/2:(oh-ih)/2:0x8c8c8c[p{i}];" for i in range(len(pics)))
     layout = "|".join(f"{(i % cols) * 476}_{(i // cols) * 476}" for i in range(len(pics)))
     chain += "".join(f"[p{i}]" for i in range(len(pics)))
@@ -261,7 +321,7 @@ def scene_sheet(pics: list[Path], dest: Path) -> bool:
     cmd = [ffmpeg, "-y", "-v", "error"]
     for p in pics:
         cmd += ["-i", str(p)]
-    return subprocess.run(cmd + ["-filter_complex", chain, "-frames:v", "1", "-q:v", "3", str(dest)]).returncode == 0 and rows > 0
+    return subprocess.run(cmd + ["-filter_complex", chain, "-frames:v", "1", "-q:v", "3", str(dest)]).returncode == 0
 
 
 # ------------------------------------------------------------------ proof

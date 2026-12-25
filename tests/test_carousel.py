@@ -9,10 +9,14 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import zlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -76,10 +80,23 @@ class Base(unittest.TestCase):
             f = bin_ / name
             f.write_text(STAND_IN % dict(name=name, give=give, say=say))
             f.chmod(0o755)
-        os.environ.update(PATH=f"{bin_}:{os.environ['PATH']}", CALLS=str(self.tmp / "calls"))
+        # a stand-in that cannot start would hand over to the next one on PATH, so no folder with a real one stays on it
+        rest = [d for d in os.environ["PATH"].split(":") if not any(Path(d, f.name).exists() for f in bin_.iterdir())]
+        os.environ.update(PATH=":".join([str(bin_), *rest]), CALLS=str(self.tmp / "calls"))
 
     def calls(self, word=""):
         return [f for f in (self.tmp / "calls").glob("*") if word in f.name]
+
+    def deck(self, slides, **more):
+        png(self.post / "assets/a.png", 160, 90)
+        (self.post / "deck.json").write_text(json.dumps({"slides": slides, **more}))
+
+    def stops(self, *args):
+        """Run a command that must refuse in one sentence, and give that sentence back."""
+        with self.assertRaises(SystemExit) as stop:
+            quiet(carousel.main, list(args))
+        self.assertNotIn("\n", str(stop.exception))
+        return str(stop.exception)
 
 
 class Plan(Base):
@@ -102,7 +119,14 @@ class Plan(Base):
                                 (good + "scene wide: C.\n", 6, "is not a key"),
                                 (good + "##02\nvoice: C.\n", 7, "already has a voice: line"),
                                 (good + "## 02\n\n## 03\nvoice: C.\n", 6, "section 02 is empty"),
-                                (good + "## 02\nvoice:\n", 6, "section 02 is empty"),
+                                (good + "## 02\nvoice:\n", 7, "this voice: line has nothing after it"),
+                                ("## 01\nvoice: A.\nscene cover:\n## 02\nvoice: B.\n", 3, "this scene: line has nothing after it"),
+                                ("## 01\nvoice: A.\n- a fact\nsence cover: B.\n", 4, '"sence cover: B." is not a key'),
+                                ("## 01\nvoice: A.\nscene cover A city\n", 3, '"scene cover A city" is not a key'),
+                                ("## 01\nvoice: A.\n**scene cover:** B.\n", 3, "is not a key"),
+                                ("## 01\nvoice: A.\n- scene cover: B.\n", 3, "is not a key"),
+                                ("## 01\nscene: A.\n- voice: B.\n", 3, "is not a key"),
+                                (good + "  scene cut: C.\n", 6, "is not a key"),
                                 ("# KEY\n", 1, "there is no section")):
             (self.post / "plan.md").write_text(text)
             with self.assertRaises(SystemExit) as stop:
@@ -112,6 +136,16 @@ class Plan(Base):
         self.assertFalse((self.post / "work").exists())
         (self.post / "plan.md").write_text(good)
         self.assertEqual(carousel.read_plan(self.post)["01"]["voice"], "task: A. Two things\nto say: this and that.\n- Prices: up.\n")
+
+    def test_ordinary_words_in_a_brief_are_no_mistakes(self):
+        brief = ("Three lines.\nScience: how it changed.\nInvoice: 30 dollars.\nVoices: two.\nScenes: many\nDevice: a phone\nSince: 2024\nChoice: yours\nSense: some"
+                 "\n- Voice: it talks back.\n- Voice mode: 3 languages.\nVoice mode: on by default.")
+        (self.post / "plan.md").write_text(f"## 01\nvoice: {brief}\nscene cover: A room\nfull of light, then the\nscene full of people.\n")
+        plan = carousel.read_plan(self.post)["01"]
+        self.assertEqual(plan["voice"], f"task: {brief}\n")
+        self.assertEqual(plan["scene"], "A room full of light, then the scene full of people.")
+        for word in "sence secne scence sceen scen scnee csene sene vocie vioce voic voce voise vocce".split():
+            self.assertTrue(carousel.misspelled(word + ": x", {}), word)
 
     def test_slide_text_leaves_other_peoples_posts_out(self):
         text = carousel.slide_text({"fields": {"head": "The *bill?*", "tail": "$30.", "body": "One. Two.", "tweets": [{"text": "not mine"}], "keyword": "KEY"}})
@@ -203,6 +237,85 @@ class Draft(Base):
         self.assertEqual(self.draft()[0], 0)
         self.assertEqual(len(self.calls()), before + 2, "only the redo that was stopped")
         self.assertIn("nothing changed", self.draft()[1])
+
+    def test_redo_of_a_section_that_is_not_there(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        self.assertEqual(self.stops("draft", str(self.post), "--redo", "3", "9"), "--redo: plan.md has no section 09; it has 01, 02, 03, caption")
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.draft("--voice-only")[0], 0)
+        self.assertEqual(self.draft("--voice-only", "--redo", "Caption")[0], 0)
+        self.assertEqual(len(self.calls()), 5)
+
+    def test_a_missing_tool_is_named_before_anything_starts(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        (self.tmp / "bin/gemini-api").unlink()
+        with mock.patch.dict(os.environ, PATH=str(self.tmp / "bin")):
+            self.assertIn("nothing was started, because gemini-api cannot be found", self.stops("draft", str(self.post)))
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.post / "work").exists())
+        self.assertEqual(self.draft("--voice-only")[0], 0, "drafts alone do not need it")
+
+    def test_a_tool_that_does_not_start_or_never_ends_fails_its_own_job(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        tool = self.tmp / "bin/samin-voice"
+        works = tool.read_text()
+        tool.write_text("#!/no/such/shell\n")
+        code, out = self.draft()
+        self.assertEqual(code, 1)
+        self.assertIn("[01] FAILED: could not start samin-voice", out)
+        self.assertIn("scene 01: assets/scene-01.png", out)
+        tool.write_text("#!/bin/sh\nexec sleep 20\n")
+        with mock.patch.object(carousel, "VOICE_TIME", 1):
+            self.assertIn("[01] FAILED: timed out after 1 s", self.draft()[1])
+        tool.write_text(works)
+        self.assertEqual(self.draft()[0], 0)
+        self.assertEqual(len(self.calls("gemini-api")), 3, "the scenes were kept")
+
+    def test_a_run_that_stops_starts_nothing_more(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        begun = []
+        def write(post, sid, *rest):
+            begun.append(sid)
+            if len(begun) == 1:
+                raise KeyboardInterrupt
+            time.sleep(0.3)
+            return True, "x"
+        with mock.patch.object(carousel, "VOICE_JOBS", 1), mock.patch.object(carousel, "write_voice", write), self.assertRaises(KeyboardInterrupt):
+            self.draft("--voice-only")
+        time.sleep(1)
+        self.assertLessEqual(len(begun), 2)
+
+    def test_half_written_state_counts_as_none(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        (self.post / "work").mkdir()
+        for text in ('{"voice:01": "ab', "[]"):
+            (self.post / "work/draft.json").write_text(text)
+            self.assertEqual(self.draft("--voice-only")[0], 0)
+            self.assertIn("nothing changed", self.draft("--voice-only")[1])
+
+    def test_a_brand_folder_beside_the_posts_describes_the_characters(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text("## 01\nscene cover: A.\n")
+        said = lambda: json.loads((self.post / "work/art/scene-01.json").read_text())
+        public = json.loads((ROOT / "brand/scene-style.json").read_text())
+        self.assertEqual(self.draft()[0], 0)
+        self.assertEqual(said()["prompt"], " ".join([public["characters"], public["cover"], "A.", public["always"]]))
+        self.assertEqual(said()["references"], public["references"]["cover"])
+        self.post = self.tmp / "team/posts/one"
+        own = self.tmp / "team/brand/scene-style.json"
+        for folder in (self.post, own.parent):
+            folder.mkdir(parents=True)
+        (self.post / "plan.md").write_text("## 01\nscene cover: A.\n")
+        own.write_text('{"characters": "Reference 1 is Zork, a green robot."}')
+        self.assertEqual(self.draft()[0], 0)
+        self.assertEqual(said()["prompt"], " ".join(["Reference 1 is Zork, a green robot.", public["cover"], "A.", public["always"]]))
+        own.write_text('{"characters": ')
+        self.assertIn("scene-style.json is not a JSON object", self.stops("draft", str(self.post), "--redo", "1"))
 
     def test_a_refused_key_is_not_retried(self):
         self.stand_ins()
