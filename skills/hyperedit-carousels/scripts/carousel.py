@@ -418,13 +418,16 @@ def slide_labels(s: dict) -> str:
     return "\n\n".join(filter(None, out))
 
 
-PLACE = re.compile(r"(?<=[a-z]) +\d(?: +of +\d+)?(?= *(?:·|$))", re.I | re.M)
+LISTED = ("step|tip|fix|rule|part|slide|item|day|stage|phase|number|no|lesson|mistake|test|service|level|round|lock|model|reason|question|"
+          "idea|trick|way|tool|prompt|chapter|sign|habit|skill|example|option|myth|move")
+PLACE = re.compile(rf"\b((?:{LISTED}) +)(?:\d\d? +of +\d\d?|\d)(?= *(?:·|$))|(?:^|(?<=·)) *\d\d? +of +\d\d?(?= *(?:·|$))", re.I | re.M)
 
 
 def slide_figures(s: dict) -> str:
-    """The labels as the figure check reads them. "Fix 4 · Auto tests" and "Step 3 of 5" are places in a list, not figures; numbers[] holds figures only."""
+    """The labels as the figure check reads them. "Fix 4 · Auto tests" and "Step 3 of 5" are places in a list, not figures. "Costs 9" is a figure,
+    and numbers[] holds figures only."""
     f = s.get("fields", {})
-    return PLACE.sub("", slide_labels({"fields": {**f, "numbers": None}})) + "\n\n" + slide_labels({"fields": {"numbers": f.get("numbers")}})
+    return PLACE.sub(r"\1", slide_labels({"fields": {**f, "numbers": None}})) + "\n\n" + slide_labels({"fields": {"numbers": f.get("numbers")}})
 
 
 def slide_text(s: dict) -> str:

@@ -207,9 +207,10 @@ class CopyChecks(Base):
     def test_a_place_in_a_list_is_no_figure(self):
         def figures(**fields):
             return re.findall(r"\d+", carousel.slide_figures({"fields": fields}))
-        for label in ("Fix 4 · Auto tests", "Mistake 5", "Get ready · Step 6", "Step 3 of 5", "Service 3 of 12  ·  Emails", "LESSON 8 · X"):
+        for label in ("Fix 4 · Auto tests", "Mistake 5", "Get ready · Step 6", "Step 3 of 5", "Service 3 of 12  ·  Emails", "LESSON 8 · X", "04 of 5"):
             self.assertEqual(figures(label=label), [], label)
-        for label in ("Up 4% · Week", "Raised $4", "Now 4x · Faster", "Took 4K", "Took 4 M", "Fix 40", "4 states", "Fix 4 bugs", "Fix 4.5", "Step 3 of 5%", "Opus-5"):
+        for label in ("Up 4% · Week", "Raised $4", "Now 4x · Faster", "Took 4K", "Took 4 M", "Fix 40", "4 states", "Fix 4 bugs", "Fix 4.5", "Step 3 of 5%", "Opus-5",
+                      "Saved 5 · Today", "Costs 9", "Picked by 9 of 10", "Dec 4"):
             self.assertNotEqual(figures(label=label), [], label)
         self.assertEqual(figures(label="Fix", kicker="7"), ["7"], "the next label is no part of this one")
         self.assertEqual(figures(label="Tip 4", numbers=[{"value": "9", "unit": "Now 8"}]), ["9", "8"])
@@ -865,7 +866,8 @@ class Render(Base):
                 self.send_response(404 if self.path == "/gone" else 200)
                 self.end_headers()
                 self.wfile.write({"/empty": b"<p></p>", "/fades": b"<h1 id=a style='opacity:0;transition:opacity .5s'>Hello</h1>"
-                                  b"<script>setTimeout(() => { a.style.opacity = 1 }, 1500)</script>"}.get(self.path, b"<h1>Hello</h1>"))
+                                  b"<script>setTimeout(() => { a.style.opacity = 1 }, 1500)</script>", "/late": b"<p id=a></p><script>a.remove(); setTimeout(() => "
+                                  b"{ document.body.innerHTML = '<h1 id=a>Hello</h1>' }, 2500)</script>"}.get(self.path, b"<h1>Hello</h1>"))
             def log_message(self, *a):
                 pass
         server = HTTPServer(("127.0.0.1", 0), Page)
@@ -884,6 +886,11 @@ class Render(Base):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, code, r.stdout + r.stderr)
             self.assertIn(says, r.stdout + r.stderr)
+        for more in (["--js"], []):  # without --js the first look finds an empty line there, and the second try has to wait for the new one
+            r = subprocess.run(["node", str(ROOT / "scripts/shot.mjs"), f"http://127.0.0.1:{server.server_port}/late", str(self.tmp / "late.png"),
+                                "--chrome", build_deck.chrome_path(), "--css", "#a", *more], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('"text":"Hello"', r.stdout)
 
     def test_a_post_made_by_hand_keeps_its_layouts_and_its_copy(self):
         self.stand_ins()

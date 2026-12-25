@@ -98,6 +98,7 @@ try {
   // takes the picture and says whether there is anything on it (one flat colour is not proof of anything)
   const take = async (scroll) => {
     box = await findBox(scroll);
+    for (let n = 0; !box && js && n < 12; n++) { await sleep(400); box = await findBox(scroll); } // its scripts may still be adding it
     if (!box) return finish(2, `shot: nothing on the page (status ${status}) matches ${css ? `--css ${css}` : `"${find}"`}${js ? "" : ". Try --js if the page needs scripts"}`);
     const pad = css || find ? 6 : 0;
     clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height: Math.min(box.height + pad * 2, 2400), scale: 1 };
