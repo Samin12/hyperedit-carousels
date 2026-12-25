@@ -600,8 +600,9 @@ class Build:
                              "(renders may not fetch from the network)")
         src = (self.post / v).resolve()
         if not src.is_file():
-            brand_src = (self.brand / v).resolve()
-            if brand_src.is_file():
+            # the brand folder next to the posts may have no mascots; this skill always does
+            brand_src = next((b for b in ((self.brand / v).resolve(), (STARTER / v).resolve()) if b.is_file()), None)
+            if brand_src:
                 src = brand_src
             else:
                 raise BuildError(f"{where}: field '{key}' points at a missing asset: {v} (looked in {self.post} and {self.brand})")
@@ -711,6 +712,8 @@ def build(post_dir, brand_dir=None, only=None, quiet=False) -> dict:
             raise BuildError(f"slide {n}: needs a \"layout\"")
         lid = str(sl["layout"])
         lpath = layouts_dir / f"{lid}.html"
+        if not lpath.is_file() and lid.startswith("news-"):
+            lpath = STARTER / "layouts" / f"{lid}.html"  # styled only by news.css, so it fits any brand folder
         if not lpath.is_file():
             raise BuildError(f"slide {n}: unknown layout '{lid}'. Layouts in {layouts_dir}: {', '.join(available) or '(none)'}")
         fields = sl.get("fields", {})
@@ -733,6 +736,8 @@ def build(post_dir, brand_dir=None, only=None, quiet=False) -> dict:
     if not layouts_css_path.is_file():
         warn(f"{layouts_css_path} is missing; slides get no layout styling")
     sheets = sorted(layouts_dir.glob("*.css"), key=lambda c: (c.name != "layouts.css", c.name))
+    if any(m["layout"].startswith("news-") for m in manifest_slides) and not (layouts_dir / "news.css").is_file():
+        sheets.append(STARTER / "layouts/news.css")
     layouts_css = "\n".join(b.css_with_urls(c) for c in sheets)
     if (post / "post.css").is_file():
         layouts_css += "\n/* ---- this post only (post.css) ---- */\n" + (post / "post.css").read_text(encoding="utf-8")
