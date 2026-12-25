@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -13,6 +14,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1] / "skills/hyperedit-carousels"
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -91,6 +93,26 @@ class Plan(Base):
         self.assertEqual((plan["02"]["kind"], plan["02"]["ratio"]), ("cut", "16:9"))
         self.assertEqual((plan["03"]["kind"], plan["03"]["ratio"]), ("full", "1:1"))
 
+    def test_a_mistake_in_the_plan_names_its_line_and_starts_nothing(self):
+        self.stand_ins()
+        good = "## 01\nvoice: A. Two things\nto say: this and that.\n- Prices: up.\nscene cover: B.\n"
+        for text, line, why in ((good + "## 1\nvoice: C.\n", 6, "section 01 is already on line 1"),
+                                (good + "## 02\nvoic: C.\n", 7, '"voic: C." is not a key'),
+                                (good + "Secne cut 16:9: C.\n", 6, "is not a key"),
+                                (good + "scene wide: C.\n", 6, "is not a key"),
+                                (good + "##02\nvoice: C.\n", 7, "already has a voice: line"),
+                                (good + "## 02\n\n## 03\nvoice: C.\n", 6, "section 02 is empty"),
+                                (good + "## 02\nvoice:\n", 6, "section 02 is empty"),
+                                ("# KEY\n", 1, "there is no section")):
+            (self.post / "plan.md").write_text(text)
+            with self.assertRaises(SystemExit) as stop:
+                quiet(carousel.main, ["draft", str(self.post)])
+            self.assertRegex(str(stop.exception), rf"nothing was written[^\n]*\n  line {line}: .*{re.escape(why)}[^\n]*$")
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.post / "work").exists())
+        (self.post / "plan.md").write_text(good)
+        self.assertEqual(carousel.read_plan(self.post)["01"]["voice"], "task: A. Two things\nto say: this and that.\n- Prices: up.\n")
+
     def test_slide_text_leaves_other_peoples_posts_out(self):
         text = carousel.slide_text({"fields": {"head": "The *bill?*", "tail": "$30.", "body": "One. Two.", "tweets": [{"text": "not mine"}], "keyword": "KEY"}})
         self.assertEqual(text, "The bill?\n\n$30.\n\nOne.\n\nTwo.\n\nComment KEY for the guide.")
@@ -147,6 +169,22 @@ class Draft(Base):
         os.environ["FAIL"] = ""
         self.assertEqual(self.draft("--art-only")[0], 0)
         self.assertEqual(len(self.calls("gemini-api")), 5, "only the failed scene runs again")
+
+    def test_a_redo_that_failed_or_was_stopped_is_done_again_by_a_plain_run(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text(self.PLAN)
+        self.assertEqual(self.draft()[0], 0)
+        os.environ.update(FAIL=" C. ", FAIL_WITH="HTTP 403 forbidden")
+        self.assertEqual(self.draft("--art-only", "--redo", "02", "03")[0], 1)
+        os.environ["FAIL"] = ""
+        before = len(self.calls())
+        self.assertEqual(self.draft()[0], 0)
+        self.assertEqual(len(self.calls()), before + 1, "only the redo that failed")
+        with mock.patch.object(carousel, "write_voice", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.draft("--voice-only", "--redo", "02")
+        self.assertEqual(self.draft()[0], 0)
+        self.assertEqual(len(self.calls()), before + 2, "only the redo that was stopped")
+        self.assertIn("nothing changed", self.draft()[1])
 
     def test_a_refused_key_is_not_retried(self):
         self.stand_ins()

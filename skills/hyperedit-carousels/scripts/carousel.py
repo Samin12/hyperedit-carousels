@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import datetime
+import difflib
 import hashlib
 import importlib
 import json
@@ -68,31 +69,55 @@ def read_plan(post: Path) -> dict[str, dict]:
     if not path.is_file():
         raise SystemExit(f"no plan.md in {post} (see carousel.py --help for its shape)")
     out: dict[str, dict] = {}
+    at: dict[str, int] = {}
+    wrong = []
     cur, part = None, None
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         head = re.match(r"^##\s+(?:slide\s+)?([\w-]+)", line, re.I)
         voice = re.match(r"^voice:\s*(.*)$", line, re.I)
         scene = re.match(r"^scene(?:\s+(cover|cut|full))?(?:\s+(\d+:\d+))?\s*:\s*(.*)$", line, re.I)
         if head:
             sid = head.group(1).lower()
             sid = f"{int(sid):02d}" if sid.isdigit() else sid
-            cur, part = out.setdefault(sid, {}), None
-        elif cur is None:
+            if sid in out:
+                wrong.append((n, f"section {sid} is already on line {at[sid]}; give this one its own number"))
+            cur, part = {}, None
+            out.setdefault(sid, cur)
+            at.setdefault(sid, n)
+        elif cur is None or not line.strip():
             continue
-        elif voice:
-            cur["voice"], part = [voice.group(1)], "voice"
-        elif scene:
-            kind = (scene.group(1) or ("cover" if len(out) == 1 else "cut")).lower()
-            cur["kind"], cur["ratio"] = kind, scene.group(2) or SCENE_RATIO[kind]
-            cur["scene"], part = [scene.group(3)], "scene"
-        elif part and line.strip():
+        elif voice or scene:
+            part = "voice" if voice else "scene"
+            if part in cur:
+                wrong.append((n, f"this section already has a {part}: line; keep one, or start a new section"))
+            cur[part] = [voice.group(1) if voice else scene.group(3)]
+            if scene:
+                kind = (scene.group(1) or ("cover" if len(out) == 1 else "cut")).lower()
+                cur["kind"], cur["ratio"] = kind, scene.group(2) or SCENE_RATIO[kind]
+        elif part is None or misspelled(line):
+            wrong.append((n, f"\"{line.strip()[:40]}\" is not a key; start the line with voice: or scene [cover|cut|full] [16:9]: (or with - if it is a fact)"))
+            part = "unread"
+            cur[part] = [line]
+        else:
             cur[part].append(line.strip())
+    wrong += [(at[sid], f"section {sid} is empty; give it a voice: or scene: line with words after it, or remove it")
+              for sid, sec in out.items() if not sec or not all(" ".join(sec[k]).strip() for k in ("voice", "scene") if k in sec)]
+    if not out:
+        wrong.append((1, "there is no section; start each slide with a line like ## 01"))
+    if wrong:
+        raise SystemExit("plan.md: nothing was written or painted; fix this and run draft again\n" + "\n".join(f"  line {n}: {why}" for n, why in sorted(wrong)))
     for sec in out.values():
         if "voice" in sec:
             sec["voice"] = "task: " + "\n".join(sec["voice"]).strip() + "\n"
         if "scene" in sec:
             sec["scene"] = " ".join(sec["scene"]).strip()
     return out
+
+
+def misspelled(line: str) -> bool:
+    """True for "voic: ..." or "scene wide: ...", which would otherwise join the brief above it."""
+    key = re.match(r"([a-z]+)(?:\s+[\w:]+){0,2}\s*:(?:\s|$)", line, re.I)
+    return bool(key and difflib.get_close_matches(key.group(1).lower(), ["voice", "scene"], 1, 0.75))
 
 
 def digest(*parts) -> str:
@@ -177,6 +202,17 @@ def draft(a) -> int:
     if not voice and not art:
         print("nothing changed in plan.md (use --redo 05 to do one again)")
         return 0
+
+    def save_state() -> None:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        new = state_path.with_suffix(".new")
+        new.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+        os.replace(new, state_path)
+
+    # pending until it succeeds, so a stopped or failed --redo is done again by the next plain run
+    for key in [f"voice:{s}" for s in voice] + [f"scene:{s}" for s in art]:
+        state.pop(key, None)
+    save_state()
     t0, failed = time.time(), 0
     pools = cf.ThreadPoolExecutor(VOICE_JOBS), cf.ThreadPoolExecutor(ART_JOBS)
     jobs = {pools[0].submit(write_voice, post, s, plan[s]["voice"], a.engine): ("voice", s, h) for s, h in voice.items()}
@@ -188,9 +224,8 @@ def draft(a) -> int:
         done[kind, sid] = (ok, text, time.time() - t0)
         if ok:
             state[f"{kind}:{sid}"] = h
+            save_state()
         failed += not ok
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
     for (kind, sid), (ok, text, _) in sorted(done.items(), key=lambda kv: (kv[0][0] != "voice", kv[0][1])):
         if kind == "voice":
             print(f"[{sid}] {text if ok else 'FAILED: ' + text}\n")
