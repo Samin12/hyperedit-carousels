@@ -857,7 +857,8 @@ class Render(Base):
             def do_GET(self):
                 self.send_response(404 if self.path == "/gone" else 200)
                 self.end_headers()
-                self.wfile.write(b"<h1>Hello</h1>")
+                self.wfile.write({"/empty": b"<p></p>", "/fades": b"<h1 id=a style='opacity:0;transition:opacity .5s'>Hello</h1>"
+                                  b"<script>setTimeout(() => { a.style.opacity = 1 }, 1500)</script>"}.get(self.path, b"<h1>Hello</h1>"))
             def log_message(self, *a):
                 pass
         server = HTTPServer(("127.0.0.1", 0), Page)
@@ -871,6 +872,11 @@ class Render(Base):
             self.assertEqual(r.returncode, code, r.stderr)
             self.assertTrue(pic.is_file(), "the picture is kept for a look")
         self.assertIn("the page answered 404", r.stderr)
+        for page, code, says in (("fades", 0, '"pixels"'), ("empty", 1, "one flat colour")):
+            r = subprocess.run(["node", str(ROOT / "scripts/shot.mjs"), f"http://127.0.0.1:{server.server_port}/{page}", str(self.tmp / f"{page}.png"), "--chrome", build_deck.chrome_path()],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+            self.assertIn(says, r.stdout + r.stderr)
 
     def test_a_post_made_by_hand_keeps_its_layouts_and_its_copy(self):
         self.stand_ins()
