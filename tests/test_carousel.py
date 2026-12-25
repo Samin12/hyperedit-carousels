@@ -590,12 +590,19 @@ class Ship(Base):
         self.assertEqual(code, 0, out)
 
     def test_a_picture_with_any_name_counts(self):
-        for name in ("caf\u00e9.png", "p" * 150 + ".png", 'a "b".png', "x.bmp"):
+        (self.post / "assets").mkdir(exist_ok=True)
+        for name in ("caf\u00e9.png", "p" * 150 + ".png", 'a "b".png', "x.bmp", "assets/.photo.png"):
             self.write([self.cover(bg=name), self.CTA])
             png(self.post / name)
             self.assertEqual(self.run_("render")[0], 0)
             png(self.post / name, rgb=(1, 2, 3))
             self.refuses("changed since the last render")
+
+    def test_finder_files_in_assets_change_nothing(self):
+        (self.post / "assets").mkdir(exist_ok=True)
+        self.assertEqual(self.run_("render")[0], 0)
+        (self.post / "assets/.DS_Store").write_bytes(b"seen in Finder")
+        self.assertEqual(self.run_("ship")[0], 0)
 
     def test_a_caption_line_with_a_hash_arrives_whole(self):
         caption = "Three rules.\n\n# 1 rule\n## 2 rules\n#ai\n\nComment KEY for the guide."

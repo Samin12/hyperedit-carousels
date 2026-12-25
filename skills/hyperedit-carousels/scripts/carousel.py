@@ -556,8 +556,8 @@ def inputs(post: Path, brand: Path) -> dict[str, str]:
     named = [t.strip() for t in texts(read_json(post / "deck.json"))]  # a picture may sit outside assets/
     files = [post / n for n in ("deck.json", "post.css", "facts.md", "plan.md", "copy.md", *named)]
     for folder in (post / "assets", brand, BRAND):  # what the brand folder lacks comes from this skill's own
-        files += folder.rglob("*")
-    return {"brand": name(brand), **{name(p): sha(p.read_bytes()) for p in files if os.path.isfile(p) and not p.name.startswith(".")}}
+        files += (p for p in folder.rglob("*") if not p.name.startswith("."))  # .DS_Store and the like; one the deck names counts
+    return {"brand": name(brand), **{name(p): sha(p.read_bytes()) for p in files if os.path.isfile(p)}}
 
 
 def outputs(post: Path, deck: dict) -> dict[str, bytes]:
