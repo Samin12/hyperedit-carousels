@@ -1,6 +1,7 @@
 <!-- news-cta: the last slide. Claude holds the two signs and the banner repeats the keyword.
-     fields: label, head, tail?, body, detail?, keyword, scene? (Samin with the guide, cut out, stands left) or
-     backdrop? (a full scene behind the signs), sign_left?, sign_main?, mascot? (all filled in when left out) -->
+     fields: label, head, tail?, body, detail?, handle? (as news-scene), keyword (big up to 7 characters, 12 at most),
+     scene? (Samin with the guide, cut out, 3:4, stands left) or backdrop? (a full 16:9 scene behind the signs),
+     sign_left?, sign_main?, mascot? (all filled in when left out) -->
 <section class="slide l-news l-news-cta paper" data-defaults='{"mascot":"mascots/pal-signs.png","sign_left":"SEND TO","sign_main":"AGENT"}'>
   <header class="n-top" data-anim="fade" data-at="0.05"><span class="n-chip"><b>{{num}}</b><span>{{label}}</span></span></header>
   <h2 class="n-title" data-anim="rise" data-at="0.14"><span data-fit="1" data-fit-min="70">{{head}}</span><span data-if="tail" data-fit="1" data-fit-min="70">{{tail}}</span></h2>

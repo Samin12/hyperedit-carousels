@@ -1,9 +1,12 @@
 <!-- news-proof: a real screenshot or frame, with a character reacting beside it.
-     fields: as news-scene, plus preview (the screenshot), preview2? (a second one under it), preview_label?,
-     no_cursor? true when the words belong to someone else: the "Claude" cursor makes them look like Claude's,
-     wide? true: the screenshot runs the full width, with the scene above it when there is a mascot.
-     (use a wide scene there; a square one gets cropped). Instead of a preview, numbers: [{value, unit}]
-     makes a card of one to three big figures, beside the scene or, with wide, in a strip under it -->
+     fields: as news-scene (the scene picture square, bubble up to 50), plus preview (the screenshot: 4:3 fills the
+     frame, wider is fine, a tall one gets white sides), preview2? (a second one under it; then both 16:9),
+     preview_label? (up to 38), no_cursor? true when the words belong to someone else: the "Claude" cursor makes
+     them look like Claude's. Instead of a preview, numbers: [{value, unit}] makes a card of one to three big
+     figures (value up to 8 characters, unit up to 23; three beside a scene need a slide without tip).
+     wide? true: the screenshot or the numbers run the full width, for a strip (3:1 or flatter) of text; without
+     bubble and preview2. A mascot (21:9) goes above it and keeps a third of the height, so a 16:9 screenshot is
+     half as wide as the slide under two lines of head and body, and nearly full width under one of each and no tip -->
 <section class="slide l-news paper" data-defaults='{"bubble_at":"left","focus":"50% 50%"}'>
   <header class="n-top" data-anim="fade" data-at="0.05"><span class="n-chip"><b>{{num}}</b><span>{{label}}</span></span></header>
   <h2 class="n-title" data-anim="rise" data-at="0.14"><span data-fit="1" data-fit-min="70">{{head}}</span><span data-if="tail" data-fit="1" data-fit-min="70">{{tail}}</span></h2>

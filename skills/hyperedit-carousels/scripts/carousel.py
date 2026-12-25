@@ -31,7 +31,7 @@ Edit plan.md and run `draft` again to redo just what changed. Nothing is overwri
 moves to work/. Pictures land in assets/scene-01.png, drafts in work/voice/01.md.
 
 deck.json: {"caption": "...", "slides": [{"layout": "news-scene", "fields": {...}}]}. The news-* layouts need
-no CSS; each one lists its fields at the top of brand/layouts/<name>.html.
+no CSS. Their fields and what fits are listed below; a ? means it can be left out.
 
 Python 3.9+, standard library only.
 """
@@ -90,11 +90,11 @@ def read_plan(post: Path) -> dict[str, dict]:
         elif voice or scene:
             part = "voice" if voice else "scene"
             if part in cur:
-                wrong.append((n, f"this section already has a {part}: line; keep one, or start a new section"))
+                wrong.append((n, f"this section already has a {part}: line; keep one, start a new section, or begin the line with - if it is a fact"))
             cur[part] = [voice.group(1) if voice else scene.group(3)]
             at[sid, part] = n
             if scene:
-                kind = (scene.group(1) or ("cover" if len(out) == 1 else "cut")).lower()
+                kind = (scene.group(1) or ("cover" if sid == "01" else "cut")).lower()
                 cur["kind"], cur["ratio"] = kind, scene.group(2) or SCENE_RATIO[kind]
         elif part is None or misspelled(line, cur):
             wrong.append((n, f"\"{line.strip()[:40]}\" is not a key; start the line with voice: or scene [cover|cut|full] [16:9]: (or with - if it is a fact)"))
@@ -340,8 +340,15 @@ def xpost(a) -> int:
     m = re.search(r"(?:x|twitter)\.com/([^/]+)/status/(\d+)", a.url)
     if not m:
         raise SystemExit("give the link to one X post: https://x.com/<name>/status/<id>")
-    raw = fetch(f"https://api.fxtwitter.com/{m.group(1)}/status/{m.group(2)}")
-    tw = json.loads(raw)["tweet"]
+    try:
+        raw = fetch(f"https://api.fxtwitter.com/{m.group(1)}/status/{m.group(2)}")
+        tw = json.loads(raw).get("tweet")
+    except (SystemExit, ValueError) as e:
+        if not re.search("HTTP Error 40[14]", str(e)):  # 401 private, 404 gone
+            raise SystemExit(f"{e}. Try again in a minute.")
+        tw = None
+    if not tw:
+        raise SystemExit(f"no post at {a.url}: it is deleted, private or mistyped. Open the link, then use another post.")
     proof = post / "assets/proof"
     proof.mkdir(parents=True, exist_ok=True)
     (proof / f"x-{tw['id']}.json").write_bytes(raw)
@@ -352,8 +359,15 @@ def xpost(a) -> int:
         (proof / f"x-{tw['id']}-{i}.jpg").write_bytes(fetch(ph["url"]))
         print(f"picture: assets/proof/x-{tw['id']}-{i}.jpg ({ph.get('width')}x{ph.get('height')})")
     when = datetime.datetime.fromtimestamp(tw["created_timestamp"]).strftime("%b %-d, %Y")
+    text, article = tw.get("text") or "", tw.get("article")
+    if article:
+        print(f"this post is an X article: {article.get('title')}\nit opens with: {' '.join((article.get('preview_text') or '').split())}")
+        text = re.sub(r"\s*https?://\S+$", "", text) or article.get("title") or text  # the post itself is often only the link
+    missing = [k for k in ("likes", "views") if tw.get(k) is None]
+    if missing:
+        print(f"X gives no count of {' or '.join(missing)} for this post, so the card leaves it out.")
     card = {"avatar": str(avatar.relative_to(post)), "name": who["name"], "handle": "@" + who["screen_name"], "posted": when,
-            "text": tw["text"], "stats": f"{tw['likes']:,} likes · {tw['views'] or 0:,} views",
+            "text": text, "stats": " · ".join(f"{tw[k]:,} {k}" for k in ("likes", "views") if k not in missing),
             "verified": bool((who.get("verification") or {}).get("verified"))}
     print("for the slide's \"tweets\" (shorten text only by cutting, and keep it in quotation marks):")
     print(json.dumps(card, ensure_ascii=False, indent=1))
@@ -362,7 +376,10 @@ def xpost(a) -> int:
 
 def shot(a) -> int:
     post = Path(a.post_dir).resolve()
-    out = post / "assets/proof" / f"{a.name}.png"
+    name = re.sub(r"\.png$", "", a.name, flags=re.I)
+    if not name or re.search(r"[/\\]|\.\.", name):
+        raise SystemExit(f'"{a.name}" is not a plain file name. Give a word like pricing: the picture is saved as assets/proof/pricing.png.')
+    out = post / "assets/proof" / f"{name}.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = [shutil.which("node") or "node", str(HERE / "shot.mjs"), a.url, str(out), "--chrome", build_deck.chrome_path(), "--width", str(a.width)]
     for flag, v in (("--css", a.css), ("--find", a.find), ("--height", a.height)):
@@ -675,8 +692,14 @@ def ship(a) -> int:
     return 0
 
 
+def layout_fields() -> str:
+    """The comment at the top of each news layout: its fields and what fits."""
+    order = ("cover", "scene", "proof", "post", "cta")
+    return "\n\n".join(re.match(r"<!--\s*(.*?)\s*-->", (BRAND / f"layouts/news-{n}.html").read_text(encoding="utf-8"), re.S)[1] for n in order)
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=f"{__doc__}\n{layout_fields()}", formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="draft | xpost | shot | render | ship")
     p = sub.add_parser("draft", help="write the drafts and paint the scenes in plan.md")
     p.add_argument("post_dir")

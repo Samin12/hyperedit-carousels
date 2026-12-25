@@ -465,6 +465,13 @@ RUNTIME_JS = r"""
   fitAll();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
 
+  // --shape on a picture's box: its width / height, so a layout can size the frame to the picture
+  window.addEventListener("load", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("#root .n-framed > img, #root .n-shot-wide > img"), function (img) {
+      if (img.naturalHeight) img.parentNode.style.setProperty("--shape", (img.naturalWidth / img.naturalHeight).toFixed(4));
+    });
+  });
+
   function textNodes(el) {
     var out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) out.push(w.currentNode);

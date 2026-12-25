@@ -1,5 +1,7 @@
 <!-- news-post: a real X post with its author, date and counts, and a scene.
-     fields: as news-scene, plus tweets: [{avatar, name, handle, posted, text, stats, verified?}] (one; two at most) -->
+     fields: as news-scene without bubble (a framed scene 21:9; a square one gets a narrower frame), plus
+     tweets: [{avatar, name, handle, posted, text, stats, verified?}] (one; two at most. Up to 150 characters of text
+     leave the scene a good size, 300 is the most) -->
 <section class="slide l-news paper" data-defaults='{"bubble_at":"left","focus":"50% 50%"}'>
   <header class="n-top" data-anim="fade" data-at="0.05"><span class="n-chip"><b>{{num}}</b><span>{{label}}</span></span></header>
   <h2 class="n-title" data-anim="rise" data-at="0.14"><span data-fit="1" data-fit-min="70">{{head}}</span><span data-if="tail" data-fit="1" data-fit-min="70">{{tail}}</span></h2>
