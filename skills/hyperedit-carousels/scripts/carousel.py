@@ -351,20 +351,32 @@ def check_copy(post: Path, deck: dict) -> list[str]:
     return problems
 
 
+MADE = "<!-- written from deck.json by carousel.py -->"
+
+
 def write_copy_md(post: Path, deck: dict) -> None:
-    lines = [f"# {post.name}"]
+    path = post / "copy.md"
+    if path.is_file() and MADE not in path.read_text(encoding="utf-8", errors="ignore"):
+        set_aside(path, post / "work/older")  # someone wrote this one
+    lines = [f"# {post.name}", MADE]
     for i, s in enumerate(deck["slides"], 1):
         lines += [f"## Slide {i:02d}", slide_text(s)]
         lines += [f"{t['name']} {t['handle']}: {t['text']}" for t in s.get("fields", {}).get("tweets", [])]
     lines += ["## Caption", (deck.get("caption") or "").strip()]
-    (post / "copy.md").write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+
+
+def own_brand(post: Path) -> Path:
+    """A post made before the news layouts keeps its own copies of the layouts it uses."""
+    return post / "brand" if (post / "brand/layouts").is_dir() else BRAND
 
 
 # ------------------------------------------------------------------ render and ship
 
 def inputs_hash(post: Path) -> str:
     h = hashlib.sha256()
-    for p in [post / "deck.json", post / "post.css", *sorted(p for p in (post / "assets").rglob("*") if p.is_file())]:
+    folders = [p for name in ("assets", "brand") for p in sorted((post / name).rglob("*")) if p.is_file()]
+    for p in [post / "deck.json", post / "post.css", *folders]:
         if p.is_file():
             h.update(p.name.encode() + p.read_bytes())
     return h.hexdigest()
@@ -372,11 +384,16 @@ def inputs_hash(post: Path) -> str:
 
 def load_deck(post: Path) -> dict:
     try:
-        return json.loads((post / "deck.json").read_text(encoding="utf-8"))
+        deck = json.loads((post / "deck.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise SystemExit(f"no deck.json in {post}")
     except ValueError as e:
         raise SystemExit(f"deck.json is not valid JSON: {e}")
+    copy = post / "copy.md"
+    if not (deck.get("caption") or "").strip() and copy.is_file():  # where hand-made posts keep it
+        found = re.search(r"^##\s+Caption\s*\n+(.+?)(?=^## |\Z)", copy.read_text(encoding="utf-8"), re.M | re.S | re.I)
+        deck["caption"] = found[1].strip() if found else ""
+    return deck
 
 
 def render_post(a) -> int:
@@ -386,7 +403,7 @@ def render_post(a) -> int:
     before = inputs_hash(post)
     with cf.ThreadPoolExecutor(1) as pool:
         copy = pool.submit(check_copy, post, deck)
-        code = render.main([str(post), "--stills", "--check", "--brand", str(a.brand or BRAND)])
+        code = render.main([str(post), "--stills", "--check", "--brand", str(a.brand or own_brand(post))])
         problems = copy.result()
     print("copy: " + ("all checks pass" if not problems else f"{len(problems)} problem(s)"))
     for p in problems:
@@ -472,7 +489,7 @@ def main(argv=None) -> int:
     for name, fn, text in (("render", render_post, "build, check and take the slides"), ("ship", ship, "final checks and delivery")):
         p = sub.add_parser(name, help=text)
         p.add_argument("post_dir")
-        p.add_argument("--brand", help="brand folder (default: this skill's)")
+        p.add_argument("--brand", help="brand folder (default: the post's own, or this skill's)")
         p.set_defaults(run=fn)
     a = ap.parse_args(argv)
     try:

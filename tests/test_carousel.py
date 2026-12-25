@@ -215,6 +215,25 @@ class Render(Build):
         for name in ("slide-01.png", "slide-02.png", "contact.jpg", "caption.txt", "qc.json"):
             self.assertTrue((self.post / name).is_file(), name)
 
+    def test_a_post_made_by_hand_keeps_its_layouts_and_its_copy(self):
+        self.stand_ins()
+        shutil.copytree(ROOT / "brand/layouts", self.post / "brand/layouts")
+        own = self.post / "brand/layouts/news-cta.html"
+        (self.post / "brand/layouts/my-cta.html").write_text(own.read_text())
+        for folder in ("mascots", "fonts"):
+            if (ROOT / "brand" / folder).is_dir():
+                shutil.copytree(ROOT / "brand" / folder, self.post / "brand" / folder)
+        for f in (ROOT / "brand").glob("*.*"):
+            shutil.copy2(f, self.post / "brand" / f.name)
+        self.deck([{"layout": "news-scene", "fields": self.SCENE}, {"layout": "my-cta", "fields": {"label": "L", "head": "H", "body": "B", "keyword": "KEY"}}])
+        mine = "# My notes\n\nKeep this.\n\n## Caption\n\nWritten by hand.\n\nComment KEY for the guide.\n"
+        (self.post / "copy.md").write_text(mine)
+        for _ in range(2):
+            code, out = quiet(carousel.main, ["render", str(self.post)])
+            self.assertEqual(code, 0, out)
+            self.assertEqual((self.post / "out/caption.txt").read_text().strip(), "Written by hand.\n\nComment KEY for the guide.")
+        self.assertEqual([f.read_text() for f in (self.post / "work/older").iterdir()], [mine])
+
 
 if __name__ == "__main__":
     unittest.main()
