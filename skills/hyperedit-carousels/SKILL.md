@@ -61,7 +61,7 @@ Work in a post folder (e.g. `~/SaminOS/Projects/samin-content-team/posts/<YYYY-M
 Open `out/contact.jpg` (each slide is at feed size there) and zoom into the cover, the proof slides and any slide you are unsure of. Verify:
 - Zero clipped text, zero overlaps, the cover cue clear of faces and pointing at the right thing, both signs readable.
 - Zero typos, zero AI slop phrases, zero placeholder/dummy text inside screenshots, no stray lettering in the art.
-- Fix, render again, then `python3 "$C" ship <post_dir>`: it repeats the checks, copies the set beside `deck.json` with `qc.json`, and prints what to report back.
+- Fix, render again, then `python3 "$C" ship <post_dir>`: it delivers only what the last clean `render` checked, copies the set beside `deck.json` with `qc.json`, and prints what to report back. If anything changed since, it delivers nothing: render, look and ship again.
 
 ### Step 5: Push to Draftfeed (when requested)
 Draftfeed supports native `carousel` items (up to 20 slides, **Carousels** tab + **For you**). Push with one command:
