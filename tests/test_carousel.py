@@ -473,7 +473,7 @@ class Ship(Base):
         self.assertIn("caption.txt, slide-01.png in out/ is not what the checked render wrote; if you edited it, put the change in deck.json. Run `carousel.py render`", out)
         code, out = self.run_("render")
         self.assertEqual(code, 0, out)
-        self.assertIn("render: kept in work/older, because the last render did not write them: slide-01.png as slide-01.v1.png, slide-07.png as slide-07.v1.png, "
+        self.assertIn("render: kept in work/older, because render has no record of writing them: slide-01.png as slide-01.v1.png, slide-07.png as slide-07.v1.png, "
                       "caption.txt as caption.v1.txt. Make changes in deck.json\n", out)
         self.assertEqual((older / "caption.v1.txt").read_text(), "His own line.\n")
         self.assertEqual((older / "slide-07.v1.png").read_bytes(), b"a spare")
@@ -495,7 +495,7 @@ class Ship(Base):
         (self.post / "caption.txt").write_text("His own line.\n")
         code, out = self.run_("ship")
         self.assertEqual(code, 0)
-        self.assertIn("ship: kept in work/older, because the last ship did not write them: caption.txt as caption.v1.txt. Make changes in deck.json", out)
+        self.assertIn("ship: kept in work/older, because ship has no record of writing them: caption.txt as caption.v1.txt. Make changes in deck.json", out)
         self.assertEqual((self.post / "work/older/caption.v1.txt").read_text(), "His own line.\n")
         self.assertEqual((self.post / "caption.txt").read_bytes(), (self.post / "out/caption.txt").read_bytes())
 

@@ -568,7 +568,7 @@ def keep_edits(post: Path, files: list[Path], known: dict, who: str) -> None:
     """Move every file that is not what `who` wrote there last into work/older, and say so. `known` holds the hashes of what it wrote."""
     kept = [f"{p.name} as {set_aside(p, post / 'work/older').name}" for p in files if p.is_file() and sha(p.read_bytes()) != known.get(p.name)]
     if kept:
-        print(f"{who}: kept in work/older, because the last {who} did not write them: {', '.join(kept)}. Make changes in deck.json")
+        print(f"{who}: kept in work/older, because {who} has no record of writing them: {', '.join(kept)}. Make changes in deck.json")
 
 
 def changed(before: dict, now: dict) -> str:
