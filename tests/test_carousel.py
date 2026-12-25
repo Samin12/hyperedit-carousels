@@ -13,6 +13,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1] / "skills/hyperedit-carousels"
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -91,9 +92,79 @@ class Plan(Base):
         self.assertEqual((plan["02"]["kind"], plan["02"]["ratio"]), ("cut", "16:9"))
         self.assertEqual((plan["03"]["kind"], plan["03"]["ratio"]), ("full", "1:1"))
 
+    def test_the_first_slide_is_the_cover_wherever_the_caption_stands(self):
+        (self.post / "plan.md").write_text("## caption\nvoice: Short.\n- a fact\n## 01\nvoice: Three lines.\n- a fact\nscene: A city.\n## 02\nscene: A couch.\n")
+        plan = carousel.read_plan(self.post)
+        self.assertEqual([(plan[s]["kind"], plan[s]["ratio"]) for s in ("01", "02")], [("cover", "4:5"), ("cut", "16:9")])
+
+    def test_a_fact_may_start_with_voice_or_scene(self):
+        (self.post / "plan.md").write_text("## 01\nvoice: Three lines.\nVoice: it can read aloud.\nScene: it knows where you are.\nscene cover: A city.\n## 02\nVoice: Two.\n- a fact\n")
+        plan = carousel.read_plan(self.post)
+        self.assertEqual(plan["01"]["voice"], "task: Three lines.\nVoice: it can read aloud.\nScene: it knows where you are.\n")
+        self.assertEqual(plan["01"]["scene"], "A city.")
+        self.assertEqual(plan["02"]["voice"], "task: Two.\n- a fact\n", "a section may still open with a capital")
+
     def test_slide_text_leaves_other_peoples_posts_out(self):
         text = carousel.slide_text({"fields": {"head": "The *bill?*", "tail": "$30.", "body": "One. Two.", "tweets": [{"text": "not mine"}], "keyword": "KEY"}})
         self.assertEqual(text, "The bill?\n\n$30.\n\nOne.\n\nTwo.\n\nComment KEY for the guide.")
+
+
+class Proof(Base):
+    TWEET = {"id": "20", "text": "Hello there.", "likes": 1234, "views": 56789, "created_timestamp": 1792000000,
+             "author": {"screen_name": "Ann", "name": "Ann", "avatar_url": "https://x/a_normal.jpg"}}
+
+    def xpost(self, answer):
+        def fetch(url):
+            if isinstance(answer, str) and "api." in url:
+                raise SystemExit(f"could not fetch {url}: {answer}")
+            return json.dumps(answer).encode()
+        with mock.patch.object(carousel, "fetch", fetch):
+            return quiet(carousel.main, ["xpost", str(self.post), "https://x.com/ann/status/20"])
+
+    def test_xpost_gives_a_card(self):
+        code, out = self.xpost({"tweet": self.TWEET})
+        self.assertEqual(code, 0)
+        self.assertIn('"stats": "1,234 likes · 56,789 views"', out)
+        self.assertIn('"text": "Hello there."', out)
+
+    def test_xpost_gives_an_articles_title_and_preview(self):
+        article = {"title": "How it works", "preview_text": "It starts\nwith a bug."}
+        code, out = self.xpost({"tweet": {**self.TWEET, "text": "https://x.com/i/article/9", "article": article}})
+        self.assertEqual(code, 0)
+        self.assertIn("X article: How it works\nit opens with: It starts with a bug.\n", out)
+        self.assertIn('"text": "How it works"', out)
+        self.assertIn('"text": "Read this:"', self.xpost({"tweet": {**self.TWEET, "text": "Read this: https://t.co/x", "article": article}})[1])
+
+    def test_xpost_leaves_out_a_count_x_does_not_give(self):
+        code, out = self.xpost({"tweet": {**self.TWEET, "views": None}})
+        self.assertEqual(code, 0)
+        self.assertIn("no count of views", out)
+        self.assertIn('"stats": "1,234 likes"', out)
+        few = {k: v for k, v in self.TWEET.items() if k not in ("likes", "views")}
+        self.assertIn('"stats": ""', self.xpost({"tweet": few})[1])
+
+    def test_xpost_says_in_one_line_that_a_post_is_gone(self):
+        for answer in ({"code": 404, "tweet": None}, {"code": 404}, "HTTP Error 404: Not Found", "HTTP Error 401: Unauthorized"):
+            with self.assertRaises(SystemExit) as stop:
+                self.xpost(answer)
+            self.assertIn("deleted, private or mistyped", str(stop.exception))
+            self.assertNotIn("\n", str(stop.exception))
+        with self.assertRaises(SystemExit) as stop:
+            self.xpost("timed out")
+        self.assertIn("timed out", str(stop.exception))
+
+    def test_shot_saves_one_plain_name_in_the_proof_folder(self):
+        with mock.patch.object(carousel.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(build_deck, "chrome_path", return_value="chrome"):
+            for name in ("hero", "hero.png", "Hero.PNG"):
+                self.assertEqual(carousel.main(["shot", str(self.post), "https://example.com", name]), 0)
+                self.assertEqual(Path(run.call_args[0][0][3]).name.lower(), "hero.png")
+            run.reset_mock()
+            for name in ("a/b", "../hero", "..", ".png", ""):
+                with self.assertRaises(SystemExit) as stop:
+                    carousel.main(["shot", str(self.post), "https://example.com", name])
+                self.assertIn("not a plain file name", str(stop.exception))
+            run.assert_not_called()
 
 
 class Draft(Base):
