@@ -50,11 +50,12 @@ Work in a post folder (e.g. `~/SaminOS/Projects/samin-content-team/posts/<YYYY-M
 ### Step 2: One plan, one draft command
 - Write `plan.md`: a section per slide (6-8) plus `## caption` (under 280 characters in all, or the check fails). Each has a `voice:` brief with its facts, and a `scene` saying only what happens in the picture. The art style, the character sheet and the reference pictures are added for you.
 - `python3 "$C" draft <post_dir>` writes every draft and paints every scene at once (about half a minute). Change a section and run it again to redo only that one.
+- Keep every interior headline to **3-6 words**, body to **1-2 short lines**, bubble to **1 short punchy sentence**, and tip-box to **1 short line**. Mark `*word*` for the clay highlight word and `**bold**` for bold emphasis.
 
 ### Step 3: deck.json, then render
 - Look at `work/art/sheet.jpg`. Write `deck.json` with the built-in layouts `news-cover`, `news-scene`, `news-proof`, `news-post` and `news-cta`. The first lines of `$SKILL/brand/layouts/<name>.html` list each one's fields.
 - They need no CSS. Do not copy layouts or CSS from older posts, and do not write your own art, voice, build, check or delivery scripts. If one slide really needs a tweak, put it in `post.css` beside `deck.json`.
-- `python3 "$C" render <post_dir>` builds the slides, checks the layout and the copy (samin-voice, inkling and voice_gate_v5) and takes the pictures in about 3 seconds.
+- `python3 "$C" render <post_dir>` builds the slides, checks the layout and the copy (samin-voice, inkling and voice_gate_v5) and takes the pictures in about 3 seconds. Moving slides, only when asked: `python3 "$SKILL/scripts/render.py" "<post_dir>" --brand "$SKILL/brand" --video` (7-second MP4s).
 
 ### Step 4: Look, fix, deliver (MANDATORY)
 Open `out/contact.jpg` (each slide is at feed size there) and zoom into the cover, the proof slides and any slide you are unsure of. Verify:
