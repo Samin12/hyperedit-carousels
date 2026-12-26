@@ -15,6 +15,8 @@ description: >
 
 # HyperEdit Carousels
 
+**Make every post with `scripts/carousel.py`, also when you're in a hurry:** write `plan.md`, run `draft`, write `deck.json`, run `render`, look at the slides, run `ship`. It writes the copy, paints the scenes, builds, checks and delivers, so don't write scripts of your own for any of that. `--help` shows both files. The steps are under Workflow.
+
 Samin's locked carousel design system — seamless with `hyperedit-reels` on his Instagram/X grid while keeping `pixel-pal-carousel`'s giant, cute, scroll-stopping scale.
 
 > Read `references/design-system.md` for every hex value, typography scale, built-in mascot pose, and layout field contract (those are the older `cover` and `pp-*` layouts; the `news-*` fields are at the top of each layout file), and `references/copywriting-hooks.md` for proven top-of-funnel hook formats, funnel pacing, and `inkling-tweet` / `voice_gate_v5` anti-AI-slop rules.
