@@ -41,10 +41,12 @@ while [ $# -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done
 """
 
 
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
 def png(path, w=64, h=80, rgb=(200, 80, 40), tags=()):
     raw = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
                      + b"".join(chunk(k, d) for k, d in tags) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
@@ -310,6 +312,38 @@ class Draft(Base):
         self.draft("--redo", "caption")
         self.assertEqual(len(self.calls("samin-voice")), 5)
         self.assertTrue((self.post / "work/voice/caption.v1.md").is_file())
+
+    def test_a_cover_that_ends_in_a_dark_band_is_moved_down_over_it(self):
+        def picture(band):
+            rows = [(10, 10, 12)] * 400 + [(200, 80, 40)] * (600 - band) + [(12, 12, 14)] * band
+            raw = b"".join(b"\0" + bytes(rgb) * 80 for rgb in rows)
+            path = png(self.tmp / f"cover{band}.png", 80, 1000)
+            data = path.read_bytes()
+            path.write_bytes(data[:data.index(b"IDAT") - 4] + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+            return path
+
+        def light(path):
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+            return [raw[y * 80 + 40] > 60 for y in range(len(raw) // 80)]
+        for band, first, last in ((100, 460, 959), (45, 400, 954), (0, 400, 999)):
+            path = picture(band)
+            before = path.read_bytes()
+            carousel.lower(path)
+            bright = light(path)
+            self.assertEqual((len(bright), bright.index(True), len(bright) - 1 - bright[::-1].index(True)), (1000, first, last), band)
+            self.assertEqual(path.read_bytes() == before, band < 50)
+        dark = png(self.tmp / "dark.png", 80, 1000, (10, 10, 12)).read_bytes()
+        carousel.lower(self.tmp / "dark.png")
+        self.assertEqual((self.tmp / "dark.png").read_bytes(), dark)
+
+    def test_a_person_in_part_on_plain_paper_gets_a_note(self):
+        self.stand_ins()
+        (self.post / "plan.md").write_text("## 01\nscene cover: Samin, chest up.\n## 02\nscene cut: A waist-up shot of Samin.\n## 03\nscene cut: Samin at a door.\n"
+                                           "## 04\nscene full: Samin, waist up.\n")
+        code, out = self.draft("--art-only")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([line[:9] for line in out.splitlines() if "LOOK" in line], ["scene 02:"])
+        self.assertIn('you asked for "waist-up"', out)
 
     def test_a_failure_is_reported_and_tried_again_next_time(self):
         self.stand_ins()

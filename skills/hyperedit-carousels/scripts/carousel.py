@@ -24,7 +24,7 @@ plan.md, one section per slide plus the caption:
 
 `voice:` is the task, the bullets under it are the only facts the writer gets. `scene` is one of
     cover  4:5, fills the slide, top half left empty for the headline
-    cut    on white, sits cut out on the paper (16:9 unless you give another ratio)
+    cut    on white, sits cut out on the paper (16:9 unless you give another ratio). Whole figures: a waist-up one ends in a flat cut
     full   a whole scene with a background, shown in a frame (set "framed": true on the slide)
 and only needs what happens in it: who the characters are and how the art looks is added for you.
 Edit plan.md and run `draft` again to redo just what changed. Nothing is overwritten: the version before
@@ -224,6 +224,8 @@ def paint(post: Path, sid: str, sec: dict, style: dict) -> tuple[bool, str]:
         r = run_tool(cmd, ART_TIME)
         err = (r.stderr or r.stdout).strip()
         if r.returncode == 0 and new.is_file():
+            if sec["kind"] == "cover":
+                lower(new)
             set_aside(out, log)
             shutil.move(str(new), out)
             write_json(log / f"scene-{sid}.json", {
@@ -235,6 +237,28 @@ def paint(post: Path, sid: str, sec: dict, style: dict) -> tuple[bool, str]:
             break  # trying the same thing again will not help
         time.sleep(2)
     return False, (err.splitlines() or ["no output"])[-1][:200]
+
+
+def lower(cover: Path) -> None:
+    """A painted cover can end in a flat dark band, and its hard edge shows above the handle strip. Move the picture down until the
+    edge lies in the strip's own shadow, the last 4%. The top is empty and just as dark, and it lies under the headline."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(cover), "-vf", "scale=64:ih:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True).stdout
+    rows = [sorted(raw[i:i + 64]) for i in range(0, len(raw), 64)]
+    band = next((n for n, row in enumerate(reversed(rows)) if row[-2] > 40 or row[-2] - row[1] > 20), 0)
+    down = band - len(rows) * 4 // 100
+    if len(rows) * .01 < down < len(rows) * .2:
+        moved = cover.with_name("lower." + cover.name)
+        if not subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(cover), "-vf", f"crop=iw:ih-{down}:0:0,pad=iw:ih+{down}:0:{down}:color=0x0A0A0C",
+                               "-frames:v", "1", str(moved)]).returncode:
+            moved.replace(cover)
+
+
+# a person asked for in part, on plain paper: the picture then ends in a flat cut across the body
+PART = re.compile(r"\b(?:waist|chest|knees?|shoulders?|hips?|thighs?)[ -](?:up|high|height)\b|\bbust\b|\bclose[ -]?up\b", re.I)
 
 
 def scene_style(post: Path) -> dict:
@@ -297,7 +321,9 @@ def draft(a) -> int:
         if kind == "voice":
             print(f"[{sid}] {text if ok else 'FAILED: ' + text}\n")
         else:
-            print(f"scene {sid}: {text if ok else 'FAILED: ' + text}")
+            part = ok and plan[sid]["kind"] == "cut" and PART.search(plan[sid]["scene"])
+            print(f"scene {sid}: {text if ok else 'FAILED: ' + text}" + (f"  LOOK: you asked for \"{part[0]}\", and on plain paper a body ends in a flat cut there. "
+                  "Ask for the whole figure, hide the cut behind furniture, or make it scene full" if part else ""))
     if art:
         pics = [post / f"assets/scene-{s}.png" for s, sec in plan.items() if "scene" in sec and (post / f"assets/scene-{s}.png").is_file()]
         sheet = post / "work/art/sheet.jpg"
