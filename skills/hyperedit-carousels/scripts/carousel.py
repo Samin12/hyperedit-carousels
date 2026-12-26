@@ -245,10 +245,10 @@ def lower(cover: Path) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return
-    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(cover), "-vf", "scale=64:ih:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(cover), "-vf", "scale=480:ih:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
                          capture_output=True).stdout
-    rows = [sorted(raw[i:i + 64]) for i in range(0, len(raw), 64)]
-    band = next((n for n, row in enumerate(reversed(rows)) if row[-2] > 40 or row[-2] - row[1] > 20), 0)
+    rows = [raw[i:i + 480] for i in range(0, len(raw), 480)]
+    band = next((n for n, row in enumerate(reversed(rows)) if max(row) > 48 or max(row) - min(row) > 24), 0)  # any detail ends the band
     down = band - len(rows) * 4 // 100
     if len(rows) * .01 < down < len(rows) * .2:
         moved = cover.with_name("lower." + cover.name)

@@ -332,6 +332,11 @@ class Draft(Base):
             bright = light(path)
             self.assertEqual((len(bright), bright.index(True), len(bright) - 1 - bright[::-1].index(True)), (1000, first, last), band)
             self.assertEqual(path.read_bytes() == before, band < 50)
+        path = picture(100)  # a small bright thing in the band is part of the picture
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-vf", "drawbox=x=30:y=960:w=1:h=10:color=white:t=fill", str(self.tmp / "detail.png")], check=True)
+        kept = (self.tmp / "detail.png").read_bytes()
+        carousel.lower(self.tmp / "detail.png")
+        self.assertEqual((self.tmp / "detail.png").read_bytes(), kept)
         dark = png(self.tmp / "dark.png", 80, 1000, (10, 10, 12)).read_bytes()
         carousel.lower(self.tmp / "dark.png")
         self.assertEqual((self.tmp / "dark.png").read_bytes(), dark)
